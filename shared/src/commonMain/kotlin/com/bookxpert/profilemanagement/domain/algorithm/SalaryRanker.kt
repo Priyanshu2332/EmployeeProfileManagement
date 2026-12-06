@@ -3,35 +3,83 @@ package com.bookxpert.profilemanagement.domain.algorithm
 import com.bookxpert.profilemanagement.domain.Employee
 
 /**
- * Algorithm B: Top 5 Highest-Paid Employees using a Min-Heap / Priority Selection
+ * Algorithm B: Top-N Highest Salaries using a Min-Heap (PriorityQueue)
  *
- * Maintains a fixed-size min array/list of top elements. When adding an element to a full buffer (size k=5),
- * if its salary exceeds the current minimum in the buffer, the minimum element is replaced.
+ * Implements a true binary Min-Heap of fixed capacity N.
  *
  * Time Complexity:
- * - O(M * k) = O(M) time complexity where M is the total number of employees and k=5.
+ * - O(m log n) where m = total employees, n = top count.
  * Space Complexity:
- * - O(k) = O(1) auxiliary space to hold the top 5 records.
+ * - O(n) heap holds at most n entries.
+ *
+ * Why not sort? Full sort = O(m log m). When n << m (e.g. n=5, m=500)
+ * the heap approach is significantly faster and uses constant extra space.
  */
-object SalaryRanker {
+class MinHeap(private val capacity: Int) {
+    private val heap = ArrayList<Employee>(capacity + 1)
 
-    fun getTopHighestPaid(employees: List<Employee>, topCount: Int = 5): List<Employee> {
-        if (employees.isEmpty() || topCount <= 0) return emptyList()
+    fun insert(employee: Employee) {
+        if (heap.size < capacity) {
+            heap.add(employee)
+            upHeap(heap.size - 1)
+        } else if (employee.salary > heap[0].salary) {
+            heap[0] = employee
+            downHeap(0)
+        }
+    }
 
-        val topList = ArrayList<Employee>(topCount)
-
-        for (emp in employees) {
-            if (topList.size < topCount) {
-                topList.add(emp)
-                // Keep list sorted by salary ascending so topList[0] is always min
-                topList.sortBy { it.salary }
-            } else if (emp.salary > topList[0].salary) {
-                topList[0] = emp
-                topList.sortBy { it.salary }
+    private fun upHeap(i: Int) {
+        var curr = i
+        while (curr > 0) {
+            val parent = (curr - 1) / 2
+            if (heap[curr].salary < heap[parent].salary) {
+                val temp = heap[curr]
+                heap[curr] = heap[parent]
+                heap[parent] = temp
+                curr = parent
+            } else {
+                break
             }
         }
+    }
 
-        // Return top elements sorted by salary descending
-        return topList.sortedByDescending { it.salary }
+    private fun downHeap(i: Int) {
+        var curr = i
+        val size = heap.size
+        while (2 * curr + 1 < size) {
+            var left = 2 * curr + 1
+            val right = left + 1
+            if (right < size && heap[right].salary < heap[left].salary) {
+                left = right
+            }
+            if (heap[curr].salary > heap[left].salary) {
+                val temp = heap[curr]
+                heap[curr] = heap[left]
+                heap[left] = temp
+                curr = left
+            } else {
+                break
+            }
+        }
+    }
+
+    fun toSortedList(): List<Employee> {
+        return heap.sortedByDescending { it.salary }
+    }
+}
+
+object SalaryRanker {
+    /**
+     * Returns the top [n] employees by salary using a min-heap of size n.
+     * Time complexity: O(m log n) where m = total employees, n = top count
+     * Space complexity: O(n) heap holds at most n entries
+     */
+    fun getTopHighestPaid(employees: List<Employee>, topCount: Int = 5): List<Employee> {
+        if (employees.isEmpty() || topCount <= 0) return emptyList()
+        val minHeap = MinHeap(topCount)
+        for (emp in employees) {
+            minHeap.insert(emp)
+        }
+        return minHeap.toSortedList()
     }
 }

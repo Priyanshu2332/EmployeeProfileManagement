@@ -1,5 +1,6 @@
 package com.bookxpert.profilemanagement.presentation.compose
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,8 +12,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.domain.Employee
+import com.bookxpert.profilemanagement.util.rememberLocalImageBitmap
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -23,14 +26,15 @@ fun EmployeeDetailScreen(
     onDelete: () -> Unit
 ) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val profileImageBitmap = rememberLocalImageBitmap(employee.profileImagePath)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Employee Profile") },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateBack) {
-                        Text("Back")
+                    IconButton(onClick = onNavigateBack) {
+                        Text("←", style = MaterialTheme.typography.titleLarge)
                     }
                 },
                 actions = {
@@ -65,11 +69,20 @@ fun EmployeeDetailScreen(
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = employee.name.take(1).uppercase(),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        if (profileImageBitmap != null) {
+                            Image(
+                                bitmap = profileImageBitmap,
+                                contentDescription = "Profile Photo",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                text = employee.name.take(1).uppercase(),
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(employee.name, style = MaterialTheme.typography.titleLarge)
@@ -95,7 +108,7 @@ fun EmployeeDetailScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Contact & Personal Info", style = MaterialTheme.typography.titleMedium)
-                    Divider()
+                    HorizontalDivider()
                     DetailRow("Phone", employee.phone)
                     DetailRow("Address", employee.address)
                     DetailRow("Gender", employee.gender)
@@ -107,7 +120,7 @@ fun EmployeeDetailScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Skills & Expertise", style = MaterialTheme.typography.titleMedium)
-                    Divider()
+                    HorizontalDivider()
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -123,7 +136,7 @@ fun EmployeeDetailScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Resume / Attachments", style = MaterialTheme.typography.titleMedium)
-                    Divider()
+                    HorizontalDivider()
                     if (employee.resumePath != null || employee.resumeName != null) {
                         Text("📄 ${employee.resumeName ?: "Resume.pdf"}", style = MaterialTheme.typography.bodyLarge)
                         Text("Size: ${(employee.resumeSize ?: 0L) / 1024} KB", style = MaterialTheme.typography.bodyMedium)

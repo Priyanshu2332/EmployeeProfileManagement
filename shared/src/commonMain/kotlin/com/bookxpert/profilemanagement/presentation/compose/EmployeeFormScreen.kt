@@ -1,10 +1,15 @@
 package com.bookxpert.profilemanagement.presentation.compose
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,12 +18,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.currentTimeMillis
 import com.bookxpert.profilemanagement.domain.*
 import com.bookxpert.profilemanagement.util.EmployeeValidator
+import com.bookxpert.profilemanagement.util.formatDate
+import com.bookxpert.profilemanagement.util.rememberLocalImageBitmap
+import com.bookxpert.profilemanagement.util.rememberMediaPicker
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmployeeFormScreen(
     employee: Employee? = null,
@@ -34,14 +44,14 @@ fun EmployeeFormScreen(
     var selectedSkills by remember { mutableStateOf(employee?.skills?.toSet() ?: setOf(Skill.KOTLIN.displayName)) }
     var employmentType by remember { mutableStateOf(employee?.employmentType ?: EmploymentType.FULL_TIME.displayName) }
     var isActive by remember { mutableStateOf(employee?.isActive ?: true) }
-    var salary by remember { mutableStateOf(employee?.salary?.let { if (it == 0.0) "" else it.toString() } ?: "75000") }
+    var salary by remember { mutableStateOf(employee?.salary?.let { if (it == 0.0) "" else it.toString() } ?: "") }
     var joiningDateMs by remember { mutableStateOf(if (employee != null && employee.joiningDate > 0) employee.joiningDate else currentTimeMillis()) }
 
     var profileImagePath by remember { mutableStateOf(employee?.profileImagePath) }
     var resumePath by remember { mutableStateOf(employee?.resumePath) }
-    var resumeName by remember { mutableStateOf(employee?.resumeName ?: "Sample_Resume.pdf") }
-    var resumeSize by remember { mutableStateOf(employee?.resumeSize ?: 1024L * 250) } // ~250 KB default demo
-    var resumeMimeType by remember { mutableStateOf(employee?.resumeMimeType ?: "application/pdf") }
+    var resumeName by remember { mutableStateOf(employee?.resumeName ?: "") }
+    var resumeSize by remember { mutableStateOf(employee?.resumeSize ?: 0L) }
+    var resumeMimeType by remember { mutableStateOf(employee?.resumeMimeType ?: "") }
 
     // Focus / Touch state for validation on blur
     var nameTouched by remember { mutableStateOf(false) }
@@ -51,7 +61,34 @@ fun EmployeeFormScreen(
     var salaryTouched by remember { mutableStateOf(false) }
 
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var snackbarMessage by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+
+    // Dropdown & Sheet States
+    var deptExpanded by remember { mutableStateOf(false) }
+    var empTypeExpanded by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showPhotoOptions by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState()
+
+    val mediaPicker = rememberMediaPicker(
+        onPhotoSelected = { path ->
+            profileImagePath = path
+            snackbarMessage = "Profile photo updated successfully."
+        },
+        onDocumentSelected = { path, name, size, mimeType ->
+            resumePath = path
+            resumeName = name
+            resumeSize = size
+            resumeMimeType = mimeType
+            snackbarMessage = "Resume attached: $name"
+        },
+        onError = { err ->
+            snackbarMessage = err
+        }
+    )
+
+    val profileImageBitmap = rememberLocalImageBitmap(profileImagePath)
 
     // Validation results
     val nameVal = EmployeeValidator.validateName(name)
@@ -65,15 +102,13 @@ fun EmployeeFormScreen(
     val isFormValid = nameVal.isValid && emailVal.isValid && phoneVal.isValid &&
             addressVal.isValid && salaryVal.isValid && skillsVal.isValid && dateVal.isValid
 
-    var showPhotoOptions by remember { mutableStateOf(false) }
-
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (employee == null) "Add New Employee" else "Edit Employee Profile") },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateBack) {
-                        Text("Cancel")
+                    IconButton(onClick = onNavigateBack) {
+                        Text("←", style = MaterialTheme.typography.titleLarge)
                     }
                 }
             )
@@ -97,7 +132,26 @@ fun EmployeeFormScreen(
                 }
             }
 
-            // Profile Photo Avatar
+            if (snackbarMessage != null) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = snackbarMessage ?: "",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { snackbarMessage = null }) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+            }
+
+            // Profile Photo Avatar (80dp Circular with Camera Icon overlay, loading actual image)
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -108,17 +162,34 @@ fun EmployeeFormScreen(
                             .size(80.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                             .clickable { showPhotoOptions = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (profileImagePath != null) {
-                            Text("📷", style = MaterialTheme.typography.headlineLarge)
+                        if (profileImageBitmap != null) {
+                            Image(
+                                bitmap = profileImageBitmap,
+                                contentDescription = "Profile Photo",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
                         } else {
                             Text(
                                 text = name.take(1).uppercase().ifEmpty { "?" },
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
+                        }
+                        // Camera overlay badge
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("📷", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -128,7 +199,7 @@ fun EmployeeFormScreen(
                 }
             }
 
-            // Full Name
+            // Full Name (single-line)
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -141,7 +212,7 @@ fun EmployeeFormScreen(
                     .onFocusChanged { if (!it.isFocused) nameTouched = true }
             )
 
-            // Email
+            // Email (email keyboard)
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
@@ -149,12 +220,13 @@ fun EmployeeFormScreen(
                 isError = emailTouched && !emailVal.isValid,
                 supportingText = { if (emailTouched && !emailVal.isValid) Text(emailVal.errorMessage ?: "") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { if (!it.isFocused) emailTouched = true }
             )
 
-            // Phone
+            // Phone Number (numeric keyboard)
             OutlinedTextField(
                 value = phone,
                 onValueChange = { phone = it },
@@ -162,65 +234,90 @@ fun EmployeeFormScreen(
                 isError = phoneTouched && !phoneVal.isValid,
                 supportingText = { if (phoneTouched && !phoneVal.isValid) Text(phoneVal.errorMessage ?: "") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { if (!it.isFocused) phoneTouched = true }
             )
 
-            // Address
+            // Address (multiline, 4 visible lines)
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
                 label = { Text("Address *") },
                 isError = addressTouched && !addressVal.isValid,
                 supportingText = { if (addressTouched && !addressVal.isValid) Text(addressVal.errorMessage ?: "") },
-                minLines = 3,
-                maxLines = 4,
+                minLines = 4,
+                maxLines = 5,
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { if (!it.isFocused) addressTouched = true }
             )
 
-            // Gender Selection
+            // Gender (Radio Button Group)
             Text("Gender *", style = MaterialTheme.typography.labelLarge)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Gender.entries.forEach { g ->
-                    FilterChip(
-                        selected = (gender == g.displayName),
-                        onClick = { gender = g.displayName },
-                        label = { Text(g.displayName) }
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { gender = g.displayName }
+                    ) {
+                        RadioButton(
+                            selected = (gender == g.displayName),
+                            onClick = { gender = g.displayName }
+                        )
+                        Text(g.displayName, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 
-            // Department Selection
+            // Department (ExposedDropdownMenu)
             Text("Department *", style = MaterialTheme.typography.labelLarge)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ExposedDropdownMenuBox(
+                expanded = deptExpanded,
+                onExpandedChange = { deptExpanded = !deptExpanded }
             ) {
-                Department.entries.forEach { dept ->
-                    FilterChip(
-                        selected = (department == dept.displayName),
-                        onClick = { department = dept.displayName },
-                        label = { Text(dept.displayName) }
-                    )
+                OutlinedTextField(
+                    value = department,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Select Department") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = deptExpanded) },
+                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(
+                    expanded = deptExpanded,
+                    onDismissRequest = { deptExpanded = false }
+                ) {
+                    Department.entries.forEach { dept ->
+                        DropdownMenuItem(
+                            text = { Text(dept.displayName) },
+                            onClick = {
+                                department = dept.displayName
+                                deptExpanded = false
+                            }
+                        )
+                    }
                 }
             }
 
-            // Skills Multi-Select Chips
+            // Skills (Scrollable Multi-select Chips)
             Text("Skills (Select at least one) *", style = MaterialTheme.typography.labelLarge)
             if (!skillsVal.isValid) {
                 Text(skillsVal.errorMessage ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            FlowRow(
+            LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Skill.entries.forEach { skill ->
+                items(Skill.entries) { skill ->
                     val isSelected = selectedSkills.contains(skill.displayName)
                     FilterChip(
                         selected = isSelected,
@@ -234,18 +331,36 @@ fun EmployeeFormScreen(
                 }
             }
 
-            // Employment Type
+            // Employment Type (ExposedDropdownMenu)
             Text("Employment Type *", style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ExposedDropdownMenuBox(
+                expanded = empTypeExpanded,
+                onExpandedChange = { empTypeExpanded = !empTypeExpanded }
             ) {
-                EmploymentType.entries.forEach { empType ->
-                    FilterChip(
-                        selected = (employmentType == empType.displayName),
-                        onClick = { employmentType = empType.displayName },
-                        label = { Text(empType.displayName) }
-                    )
+                OutlinedTextField(
+                    value = employmentType,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Select Employment Type") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = empTypeExpanded) },
+                    colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(
+                    expanded = empTypeExpanded,
+                    onDismissRequest = { empTypeExpanded = false }
+                ) {
+                    EmploymentType.entries.forEach { empType ->
+                        DropdownMenuItem(
+                            text = { Text(empType.displayName) },
+                            onClick = {
+                                employmentType = empType.displayName
+                                empTypeExpanded = false
+                            }
+                        )
+                    }
                 }
             }
 
@@ -255,59 +370,78 @@ fun EmployeeFormScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Active Status", style = MaterialTheme.typography.bodyLarge)
+                Text("Is Active", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = isActive, onCheckedChange = { isActive = it })
             }
 
-            // Salary
+            // Joining Date (DatePickerDialog, DD MMM YYYY, no future dates)
+            Text("Joining Date *", style = MaterialTheme.typography.labelLarge)
+            OutlinedTextField(
+                value = formatDate(joiningDateMs),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Joining Date (DD MMM YYYY)") },
+                trailingIcon = { Text("📅") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showDatePicker = true }
+            )
+
+            // Salary (numeric with currency prefix, empty by default)
             OutlinedTextField(
                 value = salary,
                 onValueChange = { salary = it },
                 label = { Text("Annual Salary ($) *") },
+                placeholder = { Text("Enter annual salary") },
                 prefix = { Text("$ ") },
                 isError = salaryTouched && !salaryVal.isValid,
                 supportingText = { if (salaryTouched && !salaryVal.isValid) Text(salaryVal.errorMessage ?: "") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { if (!it.isFocused) salaryTouched = true }
             )
 
-            // Resume Attachment Component
+            // Resume Attachment Component (PDF/DOC/DOCX, Max 5MB)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Resume / Curriculum Vitae", style = MaterialTheme.typography.titleMedium)
+                    Text("Resume / Curriculum Vitae (PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
-                    if (resumePath != null || resumeName.isNotEmpty()) {
-                        Text("📄 $resumeName (${resumeSize / 1024} KB)", style = MaterialTheme.typography.bodyMedium)
-                        Text("Type: $resumeMimeType", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
+                    if (resumePath != null && resumeName.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("📄 $resumeName", style = MaterialTheme.typography.bodyLarge)
+                                Text("Size: ${resumeSize / 1024} KB | Type: $resumeMimeType", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            }
+                            IconButton(onClick = {
                                 resumePath = null
                                 resumeName = ""
+                                resumeSize = 0L
+                                resumeMimeType = ""
+                            }) {
+                                Text("✕", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
                             }
-                        ) {
-                            Text("Remove Resume")
                         }
                     } else {
-                        Text("No resume attached (Max 5MB PDF/DOCX).", style = MaterialTheme.typography.bodySmall)
+                        Text("No resume attached. Accepted: PDF, DOC, DOCX up to 5 MB.", style = MaterialTheme.typography.bodySmall)
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = {
-                                resumePath = "/storage/emulated/0/Download/$name-Resume.pdf"
-                                resumeName = "$name-Resume.pdf"
-                                resumeSize = 1024L * 350
-                                resumeMimeType = "application/pdf"
+                                mediaPicker.pickDocument()
                             }
                         ) {
-                            Text("Attach Resume (PDF/DOC)")
+                            Text("Upload Resume Document")
                         }
                     }
                 }
             }
 
-            // Submit Button
+            // Submit Button (Disabled until whole form is valid)
             Button(
                 onClick = {
                     nameTouched = true
@@ -363,28 +497,75 @@ fun EmployeeFormScreen(
             }
         }
 
+        // Profile Photo Modal Bottom Sheet (Take Photo vs Choose from Gallery)
         if (showPhotoOptions) {
-            AlertDialog(
+            ModalBottomSheet(
                 onDismissRequest = { showPhotoOptions = false },
-                title = { Text("Profile Photo Options") },
-                text = { Text("Select photo source for avatar:") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        profileImagePath = "/storage/emulated/0/DCIM/Camera/Avatar_${currentTimeMillis()}.jpg"
-                        showPhotoOptions = false
-                    }) {
-                        Text("Take Photo / Select Gallery")
+                sheetState = sheetState
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("Profile Photo Options", style = MaterialTheme.typography.titleLarge)
+                    Button(
+                        onClick = {
+                            mediaPicker.takePhoto()
+                            showPhotoOptions = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Take Photo (Camera)")
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        profileImagePath = null
-                        showPhotoOptions = false
-                    }) {
-                        Text("Remove Photo")
+                    OutlinedButton(
+                        onClick = {
+                            mediaPicker.pickGallery()
+                            showPhotoOptions = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Choose from Gallery")
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+
+        // Material 3 Date Picker Dialog
+        if (showDatePicker) {
+            val datePickerState = rememberDatePickerState(
+                initialSelectedDateMillis = joiningDateMs,
+                selectableDates = object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                        return utcTimeMillis <= currentTimeMillis()
                     }
                 }
             )
+
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            datePickerState.selectedDateMillis?.let {
+                                joiningDateMs = it
+                            }
+                            showDatePicker = false
+                        }
+                    ) {
+                        Text("OK")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }) {
+                        Text("Cancel")
+                    }
+                }
+            ) {
+                DatePicker(state = datePickerState)
+            }
         }
     }
 }

@@ -5,13 +5,9 @@ import com.bookxpert.profilemanagement.domain.Employee
 /**
  * Algorithm A: Duplicate Detection
  *
- * Uses HashSets to maintain lookup indices for normalized emails and phone numbers.
- *
- * Time Complexity:
- * - Lookup: Average O(1) time complexity.
- * - Insertion/Update/Removal: Average O(1) time complexity per record.
- * Space Complexity:
- * - O(N) auxiliary space where N is the total number of employees.
+ * Checks for duplicate email or normalised phone before persist.
+ * Time complexity: O(1) average — HashSet contains()
+ * Space complexity: O(n) where n = number of employees
  */
 class DuplicateDetector {
 
@@ -26,11 +22,12 @@ class DuplicateDetector {
     }
 
     /**
-     * Normalizes phone number by removing non-digits and taking the last 10 digits.
+     * Normalizes phone by removing spaces, dashes, parentheses, plus signs,
+     * removing applicable '91' and leading '0' prefixes.
      */
-    fun normalizePhone(phone: String): String {
-        val digits = phone.filter { it.isDigit() }
-        return if (digits.length >= 10) digits.takeLast(10) else digits
+    fun normalizePhone(raw: String): String {
+        return raw.replace(Regex("[\\s()\\-+]"), "")
+            .removePrefix("91").removePrefix("0")
     }
 
     /**
