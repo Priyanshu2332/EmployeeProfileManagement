@@ -11,12 +11,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.domain.Employee
 import com.bookxpert.profilemanagement.presentation.EmployeeViewModel
+import com.bookxpert.profilemanagement.util.formatSalary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmployeeDashboardScreen(
     viewModel: EmployeeViewModel,
-    onSelectEmployee: (Employee) -> Unit
+    onSelectEmployee: (Employee) -> Unit,
+    onEmployeesClick: () -> Unit
 ) {
     val stats by viewModel.dashboardStats.collectAsState()
     val top5List by viewModel.top5HighestPaid.collectAsState()
@@ -32,6 +34,22 @@ fun EmployeeDashboardScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = false,
+                    onClick = onEmployeesClick,
+                    icon = { Text("👥") },
+                    label = { Text("Employees") }
+                )
+                NavigationBarItem(
+                    selected = true,
+                    onClick = {},
+                    icon = { Text("📊") },
+                    label = { Text("Dashboard") }
+                )
+            }
         }
     ) { padding ->
         Column(
@@ -160,7 +178,7 @@ fun EmployeeDashboardScreen(
                                     }
                                 }
                                 Text(
-                                    text = "$${emp.salary.toInt()}",
+                                    text = formatSalary(emp.salary),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )

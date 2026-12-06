@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,7 +110,10 @@ fun EmployeeFormScreen(
                 title = { Text(if (employee == null) "Add New Employee" else "Edit Employee Profile") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Text("←", style = MaterialTheme.typography.titleLarge)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Navigate back"
+                        )
                     }
                 }
             )
@@ -391,9 +396,9 @@ fun EmployeeFormScreen(
             OutlinedTextField(
                 value = salary,
                 onValueChange = { salary = it },
-                label = { Text("Annual Salary ($) *") },
+                label = { Text("Annual Salary (₹) *") },
                 placeholder = { Text("Enter annual salary") },
-                prefix = { Text("$ ") },
+                prefix = { Text("₹ ") },
                 isError = salaryTouched && !salaryVal.isValid,
                 supportingText = { if (salaryTouched && !salaryVal.isValid) Text(salaryVal.errorMessage ?: "") },
                 singleLine = true,

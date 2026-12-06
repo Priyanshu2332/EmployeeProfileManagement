@@ -11,6 +11,7 @@ import com.bookxpert.profilemanagement.presentation.EmployeeViewModel
 import com.bookxpert.profilemanagement.presentation.ThemeMode
 import com.bookxpert.profilemanagement.presentation.ThemePreferences
 import com.bookxpert.profilemanagement.presentation.compose.*
+import com.bookxpert.profilemanagement.util.BackHandler
 import org.koin.compose.viewmodel.koinViewModel
 
 private sealed interface Screen {
@@ -35,81 +36,73 @@ fun App() {
         colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()
     ) {
         val viewModel = koinViewModel<EmployeeViewModel>()
-        var currentScreen by remember { mutableStateOf<Screen>(Screen.List) }
+        val backStack = remember { mutableStateOf(listOf<Screen>(Screen.List)) }
+        val currentScreen = backStack.value.lastOrNull() ?: Screen.List
 
-        Scaffold(
-            bottomBar = {
-                // Bottom navigation contains ONLY Employees and Dashboard tabs as requested
-                if (currentScreen is Screen.List || currentScreen is Screen.Dashboard) {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = currentScreen is Screen.List,
-                            onClick = { currentScreen = Screen.List },
-                            icon = { Text("👥") },
-                            label = { Text("Employees") }
-                        )
-                        NavigationBarItem(
-                            selected = currentScreen is Screen.Dashboard,
-                            onClick = { currentScreen = Screen.Dashboard },
-                            icon = { Text("📊") },
-                            label = { Text("Dashboard") }
-                        )
-                    }
+        // Handle Android system back button properly using KMP BackHandler
+        BackHandler(enabled = backStack.value.size > 1) {
+            backStack.value = backStack.value.dropLast(1)
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    fadeIn() + scaleIn(initialScale = 0.95f) togetherWith fadeOut() + scaleOut(targetScale = 1.05f)
                 }
-            }
-        ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)) {
-                AnimatedContent(
-                    targetState = currentScreen,
-                    transitionSpec = {
-                        fadeIn() + scaleIn(initialScale = 0.95f) togetherWith fadeOut() + scaleOut(targetScale = 1.05f)
+            ) { screen ->
+                when (screen) {
+                    is Screen.List -> {
+                        EmployeeListScreen(
+                            viewModel = viewModel,
+                            onAddClick = { backStack.value = backStack.value + Screen.Form(null) },
+                            onSelectEmployee = { emp -> backStack.value = backStack.value + Screen.Detail(emp) },
+                            onEditEmployee = { emp -> backStack.value = backStack.value + Screen.Form(emp) },
+                            onSettingsClick = { backStack.value = backStack.value + Screen.Settings },
+                            onDashboardClick = {
+                                backStack.value = listOf(Screen.Dashboard)
+                            }
+                        )
                     }
-                ) { screen ->
-                    when (screen) {
-                        is Screen.List -> {
-                            EmployeeListScreen(
-                                viewModel = viewModel,
-                                onAddClick = { currentScreen = Screen.Form(null) },
-                                onSelectEmployee = { emp -> currentScreen = Screen.Detail(emp) },
-                                onEditEmployee = { emp -> currentScreen = Screen.Form(emp) },
-                                onSettingsClick = { currentScreen = Screen.Settings }
-                            )
-                        }
-                        is Screen.Dashboard -> {
-                            EmployeeDashboardScreen(
-                                viewModel = viewModel,
-                                onSelectEmployee = { emp -> currentScreen = Screen.Detail(emp) }
-                            )
-                        }
-                        is Screen.Settings -> {
-                            SettingsScreen(
-                                onNavigateBack = { currentScreen = Screen.List }
-                            )
-                        }
-                        is Screen.Form -> {
-                            EmployeeFormScreen(
-                                employee = screen.employee,
-                                onNavigateBack = { currentScreen = Screen.List },
-                                onSave = { emp, callback ->
-                                    if (screen.employee == null) {
-                                        viewModel.addEmployee(emp, callback)
-                                    } else {
-                                        viewModel.updateEmployee(emp, callback)
-                                    }
+                    is Screen.Dashboard -> {
+                        EmployeeDashboardScreen(
+                            viewModel = viewModel,
+                            onSelectEmployee = { emp -> backStack.value = backStack.value + Screen.Detail(emp) },
+                            onEmployeesClick = {
+                                backStack.value = listOf(Screen.List)
+                            }
+                        )
+                    }
+                    is Screen.Settings -> {
+                        SettingsScreen(
+                            onNavigateBack = { backStack.value = backStack.value.dropLast(1) }
+                        )
+                    }
+                    is Screen.Form -> {
+                        EmployeeFormScreen(
+                            employee = screen.employee,
+                            onNavigateBack = { backStack.value = backStack.value.dropLast(1) },
+                            onSave = { emp, callback ->
+                                if (screen.employee == null) {
+                                    viewModel.addEmployee(emp, callback)
+                                } else {
+                                    viewModel.updateEmployee(emp, callback)
                                 }
-                            )
-                        }
-                        is Screen.Detail -> {
-                            EmployeeDetailScreen(
-                                employee = screen.employee,
-                                onNavigateBack = { currentScreen = Screen.List },
-                                onEdit = { currentScreen = Screen.Form(screen.employee) },
-                                onDelete = {
-                                    viewModel.deleteEmployee(screen.employee)
-                                    currentScreen = Screen.List
-                                }
-                            )
-                        }
+                            }
+                        )
+                    }
+                    is Screen.Detail -> {
+                        EmployeeDetailScreen(
+                            employee = screen.employee,
+                            onNavigateBack = { backStack.value = backStack.value.dropLast(1) },
+                            onEdit = {
+                                backStack.value = backStack.value.dropLast(1) + Screen.Form(screen.employee)
+                            },
+                            onDelete = {
+                                viewModel.deleteEmployee(screen.employee)
+                                backStack.value = backStack.value.dropLast(1)
+                            }
+                        )
                     }
                 }
             }

@@ -60,6 +60,7 @@ kotlin {
             api(libs.koin.core)
             implementation(libs.koinCompose)
             implementation(libs.koinComposeViewModel)
+            implementation(compose.materialIconsExtended)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

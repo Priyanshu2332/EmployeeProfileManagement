@@ -31,6 +31,7 @@ import com.bookxpert.profilemanagement.domain.EmploymentType
 import com.bookxpert.profilemanagement.domain.SortOrder
 import com.bookxpert.profilemanagement.presentation.EmployeeViewModel
 import com.bookxpert.profilemanagement.util.formatDate
+import com.bookxpert.profilemanagement.util.formatSalary
 import com.bookxpert.profilemanagement.util.rememberLocalImageBitmap
 import kotlinx.coroutines.launch
 
@@ -41,7 +42,8 @@ fun EmployeeListScreen(
     onAddClick: () -> Unit,
     onSelectEmployee: (Employee) -> Unit,
     onEditEmployee: (Employee) -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    onDashboardClick: () -> Unit
 ) {
     val employees by viewModel.filteredEmployees.collectAsState()
     val hasMore by viewModel.hasMoreEmployees.collectAsState()
@@ -49,8 +51,6 @@ fun EmployeeListScreen(
     val selectedDepts by viewModel.selectedDepartments.collectAsState()
     val selectedTypes by viewModel.selectedEmploymentTypes.collectAsState()
     val selectedStatuses by viewModel.selectedStatuses.collectAsState()
-//    val sortOrder by viewModel.sortOrder.collectAsState()
-
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var employeeToDelete by remember { mutableStateOf<Employee?>(null) }
@@ -114,6 +114,22 @@ fun EmployeeListScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = true,
+                    onClick = {},
+                    icon = { Text("👥") },
+                    label = { Text("Employees") }
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = onDashboardClick,
+                    icon = { Text("📊") },
+                    label = { Text("Dashboard") }
+                )
+            }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddClick) {
@@ -338,10 +354,10 @@ private fun EmployeeItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Circular Avatar with image or initials fallback
+                // 1. Circular Profile Avatar (photo or initials fallback)
                 Box(
                     modifier = Modifier
-                        .size(55.dp)
+                        .size(60.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
@@ -362,46 +378,88 @@ private fun EmployeeItemCard(
                     }
                 }
 
-                // Information Block matching assignment exactly
-                Column(modifier = Modifier.weight(1f)) {
+                // Information Block displaying all 7 required details
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Highlight search match in name
+                        // 2. Full employee name (with search highlight)
                         Text(
                             text = highlightSearchMatch(employee.name, searchQuery),
                             style = MaterialTheme.typography.titleMedium
                         )
-                        // Salary formatted with currency symbol
+                        // 5. Salary formatted with ₹ and Indian grouping
                         Text(
-                            text = "$${employee.salary.toInt()}",
+                            text = formatSalary(employee.salary),
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    // Joining date formatted as DD MMM YYYY
+
+                    // Email with search highlight
                     Text(
-                        text = "Joined: ${formatDate(employee.joiningDate)}",
+                        text = highlightSearchMatch(employee.email, searchQuery),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.Gray
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SuggestionChip(onClick = {}, label = { Text(employee.department, style = MaterialTheme.typography.labelSmall) })
-                        SuggestionChip(onClick = {}, label = { Text(employee.employmentType, style = MaterialTheme.typography.labelSmall) })
-                        // Active / Inactive status indicator
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(if (employee.isActive) Color(0xFF4CAF50) else Color(0xFFF44336))
+                        // 3. Department badge (with search highlight)
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = highlightSearchMatch(employee.department, searchQuery),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        // 4. Employment type chip
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = employee.employmentType,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 6. Joining date formatted as DD MMM YYYY
+                        Text(
+                            text = "Joined: ${formatDate(employee.joiningDate)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
                         )
+                        // 7. Active / Inactive status label badge
+                        Surface(
+                            color = if (employee.isActive) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = if (employee.isActive) "Active" else "Inactive",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (employee.isActive) Color(0xFF2E7D32) else Color(0xFFC62828),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -438,7 +496,7 @@ private fun EmployeeItemCard(
 }
 
 /**
- * Highlights matching portions of the employee name case-insensitively.
+ * Highlights matching portions of text case-insensitively across Name, Email, and Department.
  */
 private fun highlightSearchMatch(text: String, query: String): AnnotatedString {
     if (query.isBlank()) return AnnotatedString(text)
@@ -450,7 +508,7 @@ private fun highlightSearchMatch(text: String, query: String): AnnotatedString {
 
     return buildAnnotatedString {
         append(text.substring(0, startIndex))
-        withStyle(SpanStyle(background = Color(0xFFFFEB3B), fontWeight = FontWeight.Bold)) {
+        withStyle(SpanStyle(background = Color(0xFFFFEB3B), fontWeight = FontWeight.Bold, color = Color.Black)) {
             append(text.substring(startIndex, endIndex))
         }
         append(text.substring(endIndex))
