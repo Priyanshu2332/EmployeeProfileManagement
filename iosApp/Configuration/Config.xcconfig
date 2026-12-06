@@ -1,0 +1,7 @@
+TEAM_ID=
+
+PRODUCT_NAME=ProfileManagement
+PRODUCT_BUNDLE_IDENTIFIER=com.bookxpert.profilemanagement.ProfileManagement$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0
