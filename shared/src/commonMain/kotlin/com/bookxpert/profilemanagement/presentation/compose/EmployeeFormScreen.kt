@@ -411,7 +411,7 @@ fun EmployeeFormScreen(
             // Resume Attachment Component (PDF/DOC/DOCX, Max 5MB)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Resume / Curriculum Vitae (PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
+                    Text("Resume(PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     if (resumePath != null && resumeName.isNotEmpty()) {
                         Row(

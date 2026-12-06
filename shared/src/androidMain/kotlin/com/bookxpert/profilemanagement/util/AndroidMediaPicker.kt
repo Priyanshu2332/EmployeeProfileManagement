@@ -94,13 +94,14 @@ fun rememberAndroidMediaPicker(
                     return@rememberLauncherForActivityResult
                 }
 
-                // Validate extension or mime type for PDF, DOC, DOCX
+                // Validate extension and MIME type strictly for PDF, DOC, DOCX ONLY (Reject images and other formats)
                 val lowerName = fileName.lowercase()
-                val isSupported = lowerName.endsWith(".pdf") || lowerName.endsWith(".doc") || lowerName.endsWith(".docx") ||
-                        mimeType.contains("pdf") || mimeType.contains("word") || mimeType.contains("document") || mimeType.contains("octet-stream")
+                val isPdf = lowerName.endsWith(".pdf") || mimeType.contains("pdf", ignoreCase = true)
+                val isDoc = lowerName.endsWith(".doc") || lowerName.endsWith(".docx") || mimeType.contains("word", ignoreCase = true) || mimeType.contains("document", ignoreCase = true)
+                val isImage = lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".png") || lowerName.endsWith(".gif") || mimeType.contains("image", ignoreCase = true)
 
-                if (!isSupported) {
-                    onError("Only PDF, DOC, and DOCX resume formats are accepted.")
+                if (isImage || (!isPdf && !isDoc)) {
+                    onError("Only PDF, DOC, and DOCX resume formats are accepted. Images and unsupported files are rejected.")
                     return@rememberLauncherForActivityResult
                 }
 
@@ -177,7 +178,11 @@ fun rememberAndroidMediaPicker(
                 galleryLauncher.launch("image/*")
             },
             pickDocument = {
-                documentLauncher.launch(arrayOf("application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream", "*/*"))
+                documentLauncher.launch(arrayOf(
+                    "application/pdf",
+                    "application/msword",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                ))
             }
         )
     }
