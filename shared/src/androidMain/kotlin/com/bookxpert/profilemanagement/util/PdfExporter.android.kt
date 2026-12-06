@@ -1,24 +1,26 @@
 package com.bookxpert.profilemanagement.util
 
-import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import com.bookxpert.profilemanagement.domain.Employee
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 
-actual class PdfExporter(private val context: Context) {
+actual class PdfExporter actual constructor() {
 
-    actual constructor() : this(AppContextHolder.context)
-
-    actual suspend fun generateAndExportPdf(
+    actual suspend fun generatePdfBytes(
         employees: List<Employee>,
         departmentCounts: Map<String, Int>
-    ): String = withContext(Dispatchers.IO) {
+    ): ByteArray = withContext(Dispatchers.IO) {
         val document = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create() // A4 portrait
         val page = document.startPage(pageInfo)
@@ -53,25 +55,54 @@ actual class PdfExporter(private val context: Context) {
 
         for (emp in employees.take(30)) {
             if (y > 800f) break
-            canvas.drawText("${emp.name} | ${emp.department} | ${emp.email} | $${emp.salary}", 40f, y, paint)
+            canvas.drawText("${emp.name} | ${emp.department} | ${emp.email} | ${formatSalary(emp.salary)}", 40f, y, paint)
             y += 18f
         }
 
         document.finishPage(page)
 
-        val pdfDir = File(context.cacheDir, "pdf_reports")
-        if (!pdfDir.exists()) pdfDir.mkdirs()
-        val pdfFile = File(pdfDir, "Employee_Report_${System.currentTimeMillis()}.pdf")
-
-        FileOutputStream(pdfFile).use { out ->
-            document.writeTo(out)
-        }
+        val byteArrayOutputStream = ByteArrayOutputStream()
+        document.writeTo(byteArrayOutputStream)
         document.close()
 
-        pdfFile.absolutePath
+        byteArrayOutputStream.toByteArray()
     }
 }
 
-object AppContextHolder {
-    lateinit var context: Context
+@Composable
+actual fun rememberPdfExporterLauncher(
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+): (ByteArray, String) -> Unit {
+    val context = LocalContext.current
+    var pendingBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        val bytes = pendingBytes
+        if (uri != null && bytes != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                    outputStream.write(bytes)
+                }
+                onSuccess()
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {}
+            } catch (e: Exception) {
+                onError(e.localizedMessage ?: "Failed to save PDF")
+            }
+        }
+        pendingBytes = null
+    }
+
+    return { bytes, filename ->
+        pendingBytes = bytes
+        launcher.launch(filename)
+    }
 }

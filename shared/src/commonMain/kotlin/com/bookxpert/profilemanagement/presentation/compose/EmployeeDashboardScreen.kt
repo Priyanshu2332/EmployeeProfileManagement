@@ -11,7 +11,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.domain.Employee
 import com.bookxpert.profilemanagement.presentation.EmployeeViewModel
+import com.bookxpert.profilemanagement.util.PdfExporter
 import com.bookxpert.profilemanagement.util.formatSalary
+import com.bookxpert.profilemanagement.util.rememberPdfExporterLauncher
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -22,7 +25,24 @@ fun EmployeeDashboardScreen(
 ) {
     val stats by viewModel.dashboardStats.collectAsState()
     val top5List by viewModel.top5HighestPaid.collectAsState()
-    var exportStatusMessage by remember { mutableStateOf<String?>(null) }
+    val employees by viewModel.filteredEmployees.collectAsState()
+
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val pdfExporter = remember { PdfExporter() }
+
+    val exportLauncher = rememberPdfExporterLauncher(
+        onSuccess = {
+            scope.launch {
+                snackbarHostState.showSnackbar("PDF report saved successfully to device!")
+            }
+        },
+        onError = { err ->
+            scope.launch {
+                snackbarHostState.showSnackbar(err)
+            }
+        }
+    )
 
     Scaffold(
         topBar = {
@@ -50,7 +70,8 @@ fun EmployeeDashboardScreen(
                     label = { Text("Dashboard") }
                 )
             }
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -73,36 +94,17 @@ fun EmployeeDashboardScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("PDF Export Report", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Export employee roster & department summary to PDF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text("Export employee roster & department summary via Save As dialog.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     }
                     Button(
                         onClick = {
-                            viewModel.exportPdfReport { path ->
-                                exportStatusMessage = "Report exported to: $path"
+                            scope.launch {
+                                val bytes = pdfExporter.generatePdfBytes(employees, stats.departmentCounts)
+                                exportLauncher(bytes, "Employee_Report.pdf")
                             }
                         }
                     ) {
                         Text("Export PDF")
-                    }
-                }
-            }
-
-            if (exportStatusMessage != null) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = exportStatusMessage ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { exportStatusMessage = null }) {
-                            Text("Dismiss")
-                        }
                     }
                 }
             }

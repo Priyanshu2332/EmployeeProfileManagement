@@ -227,6 +227,10 @@ class EmployeeViewModel(
     }
 
     fun addEmployee(employee: Employee, onResult: (Boolean, String?) -> Unit) {
+        if (duplicateDetector.isNameDuplicate(employee.name)) {
+            onResult(false, "An employee with this name already exists.")
+            return
+        }
         if (duplicateDetector.isEmailDuplicate(employee.email)) {
             onResult(false, "An employee with this email address already exists.")
             return
@@ -238,6 +242,7 @@ class EmployeeViewModel(
         viewModelScope.launch {
             val now = currentTimeMillis()
             val toSave = employee.copy(
+                name = employee.name.trim(),
                 email = EmployeeValidator.validateEmail(employee.email).let { employee.email.trim().lowercase() },
                 normalizedPhone = duplicateDetector.normalizePhone(employee.phone),
                 createdAt = if (employee.createdAt <= 0) now else employee.createdAt,
@@ -249,6 +254,10 @@ class EmployeeViewModel(
     }
 
     fun updateEmployee(employee: Employee, onResult: (Boolean, String?) -> Unit) {
+        if (duplicateDetector.isNameDuplicate(employee.name, excludeEmployeeId = employee.id)) {
+            onResult(false, "An employee with this name already exists.")
+            return
+        }
         if (duplicateDetector.isEmailDuplicate(employee.email, excludeEmployeeId = employee.id)) {
             onResult(false, "An employee with this email address already exists.")
             return
@@ -260,6 +269,7 @@ class EmployeeViewModel(
         viewModelScope.launch {
             val now = currentTimeMillis()
             val toSave = employee.copy(
+                name = employee.name.trim(),
                 email = employee.email.trim().lowercase(),
                 normalizedPhone = duplicateDetector.normalizePhone(employee.phone),
                 updatedAt = now
@@ -290,12 +300,9 @@ class EmployeeViewModel(
         }
     }
 
-    fun exportPdfReport(onExported: (String) -> Unit) {
-        viewModelScope.launch {
-            val employees = rawFilteredEmployees.value
-            val stats = dashboardStats.value
-            val resultPath = pdfExporter.generateAndExportPdf(employees, stats.departmentCounts)
-            onExported(resultPath)
-        }
+    suspend fun getPdfReportBytes(): ByteArray {
+        val employees = rawFilteredEmployees.value
+        val stats = dashboardStats.value
+        return pdfExporter.generatePdfBytes(employees, stats.departmentCounts)
     }
 }

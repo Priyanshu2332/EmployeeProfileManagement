@@ -5,38 +5,38 @@ import com.bookxpert.profilemanagement.domain.Employee
 /**
  * Algorithm A: Duplicate Detection
  *
- * Checks for duplicate email or normalised phone before persist.
+ * Checks for duplicate name, email or normalised phone before persist with self-exclusion.
  * Time complexity: O(1) average — HashSet contains()
  * Space complexity: O(n) where n = number of employees
  */
 class DuplicateDetector {
 
+    private val nameMap = mutableMapOf<String, Long>()
     private val emailMap = mutableMapOf<String, Long>()
     private val phoneMap = mutableMapOf<String, Long>()
 
-    /**
-     * Normalizes email address by trimming whitespace and converting to lowercase.
-     */
+    fun normalizeName(name: String): String {
+        return name.trim().lowercase()
+    }
+
     fun normalizeEmail(email: String): String {
         return email.trim().lowercase()
     }
 
-    /**
-     * Normalizes phone by removing spaces, dashes, parentheses, plus signs,
-     * removing applicable '91' and leading '0' prefixes.
-     */
     fun normalizePhone(raw: String): String {
         return raw.replace(Regex("[\\s()\\-+]"), "")
             .removePrefix("91").removePrefix("0")
     }
 
-    /**
-     * Rebuilds index from the given list of employees.
-     */
     fun rebuildIndex(employees: List<Employee>) {
+        nameMap.clear()
         emailMap.clear()
         phoneMap.clear()
         for (emp in employees) {
+            val normName = normalizeName(emp.name)
+            if (normName.isNotEmpty()) {
+                nameMap[normName] = emp.id
+            }
             val normEmail = normalizeEmail(emp.email)
             if (normEmail.isNotEmpty()) {
                 emailMap[normEmail] = emp.id
@@ -48,9 +48,13 @@ class DuplicateDetector {
         }
     }
 
-    /**
-     * Checks if normalized email exists for an employee other than [excludeEmployeeId].
-     */
+    fun isNameDuplicate(name: String, excludeEmployeeId: Long = 0L): Boolean {
+        val normName = normalizeName(name)
+        if (normName.isEmpty()) return false
+        val existingId = nameMap[normName] ?: return false
+        return existingId != excludeEmployeeId
+    }
+
     fun isEmailDuplicate(email: String, excludeEmployeeId: Long = 0L): Boolean {
         val normEmail = normalizeEmail(email)
         if (normEmail.isEmpty()) return false
@@ -58,9 +62,6 @@ class DuplicateDetector {
         return existingId != excludeEmployeeId
     }
 
-    /**
-     * Checks if normalized phone exists for an employee other than [excludeEmployeeId].
-     */
     fun isPhoneDuplicate(phone: String, excludeEmployeeId: Long = 0L): Boolean {
         val normPhone = normalizePhone(phone)
         if (normPhone.isEmpty()) return false

@@ -231,10 +231,10 @@ fun EmployeeFormScreen(
                     .onFocusChanged { if (!it.isFocused) emailTouched = true }
             )
 
-            // Phone Number (numeric keyboard)
+            // Phone Number (numeric keyboard, max 10 digits only)
             OutlinedTextField(
                 value = phone,
-                onValueChange = { phone = it },
+                onValueChange = { if (it.length <= 10 && it.all { char -> char.isDigit() }) phone = it },
                 label = { Text("Phone Number (10 digits) *") },
                 isError = phoneTouched && !phoneVal.isValid,
                 supportingText = { if (phoneTouched && !phoneVal.isValid) Text(phoneVal.errorMessage ?: "") },
