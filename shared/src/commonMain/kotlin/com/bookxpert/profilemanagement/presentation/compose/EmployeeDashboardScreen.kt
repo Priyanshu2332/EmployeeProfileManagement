@@ -25,7 +25,12 @@ fun EmployeeDashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Analytics & Dashboard") }
+                title = {
+                    Column {
+                        Text("Dashboard", style = MaterialTheme.typography.titleLarge)
+                        Text("Company analytics & insights", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             )
         }
     ) { padding ->
@@ -35,7 +40,7 @@ fun EmployeeDashboardScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // PDF Export Banner Card
             Card(
@@ -43,13 +48,14 @@ fun EmployeeDashboardScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("PDF Export Report", style = MaterialTheme.typography.titleMedium)
-                        Text("Export employee roster & department summary to PDF.", style = MaterialTheme.typography.bodySmall)
+                        Text("PDF Export Report", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Export employee roster & department summary to PDF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     }
                     Button(
                         onClick = {
@@ -65,31 +71,44 @@ fun EmployeeDashboardScreen(
 
             if (exportStatusMessage != null) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Text(
-                        text = exportStatusMessage ?: "",
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = exportStatusMessage ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { exportStatusMessage = null }) {
+                            Text("Dismiss")
+                        }
+                    }
                 }
             }
 
             // Stat Cards Grid
-            Text("Overview Statistics", style = MaterialTheme.typography.titleLarge)
+            Text("Overview Statistics", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                StatCard("Total", stats.totalEmployees.toString(), MaterialTheme.colorScheme.surfaceVariant, Modifier.weight(1f))
-                StatCard("Active", stats.activeEmployees.toString(), Color(0xFFE8F5E9), Modifier.weight(1f))
-                StatCard("Inactive", stats.inactiveEmployees.toString(), Color(0xFFFFEBEE), Modifier.weight(1f))
+                StatCard("Total", stats.totalEmployees.toString(), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                StatCard("Active", stats.activeEmployees.toString(), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+                StatCard("Inactive", stats.inactiveEmployees.toString(), MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Modifier.weight(1f))
             }
 
             // Department Breakdown
-            Text("Department Breakdown", style = MaterialTheme.typography.titleLarge)
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Department Breakdown", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (stats.departmentCounts.isEmpty()) {
-                        Text("No data available", color = Color.Gray)
+                        Text("No data available", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         stats.departmentCounts.forEach { (dept, count) ->
                             Row(
@@ -97,39 +116,58 @@ fun EmployeeDashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(dept, style = MaterialTheme.typography.bodyMedium)
-                                Text("$count employees", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text(
+                                        text = "$count employees",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
-                            HorizontalDivider()
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
                     }
                 }
             }
 
             // Top 5 Highest Paid Employees Card
-            Text("Top 5 Highest-Paid Employees (Min-Heap)", style = MaterialTheme.typography.titleLarge)
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Top 5 Highest-Paid Employees (Min-Heap)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (top5List.isEmpty()) {
-                        Text("No employee data available", color = Color.Gray)
+                        Text("No employee data available", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         top5List.forEachIndexed { index, emp ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Badge { Text("#${index + 1}") }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                        Text("#${index + 1}", color = MaterialTheme.colorScheme.onPrimary)
+                                    }
                                     Column {
-                                        Text(emp.name, style = MaterialTheme.typography.bodyMedium)
-                                        Text(emp.department, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                        Text(emp.name, style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                                        Text(emp.department, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                Text("$${emp.salary}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = "$${emp.salary.toInt()}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
-                            if (index < top5List.size - 1) HorizontalDivider()
+                            if (index < top5List.size - 1) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
                         }
                     }
                 }
@@ -139,7 +177,7 @@ fun EmployeeDashboardScreen(
 }
 
 @Composable
-private fun StatCard(title: String, count: String, bgColor: Color, modifier: Modifier = Modifier) {
+private fun StatCard(title: String, count: String, bgColor: Color, contentColor: Color, modifier: Modifier = Modifier) {
     Card(
         colors = CardDefaults.cardColors(containerColor = bgColor),
         modifier = modifier
@@ -148,8 +186,9 @@ private fun StatCard(title: String, count: String, bgColor: Color, modifier: Mod
             modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(count, style = MaterialTheme.typography.headlineMedium)
-            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(count, style = MaterialTheme.typography.headlineMedium, color = contentColor, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(title, style = MaterialTheme.typography.labelLarge, color = contentColor)
         }
     }
 }

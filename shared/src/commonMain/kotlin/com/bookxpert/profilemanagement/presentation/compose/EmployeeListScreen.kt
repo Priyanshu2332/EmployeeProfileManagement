@@ -1,10 +1,15 @@
 package com.bookxpert.profilemanagement.presentation.compose
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,12 +17,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.domain.Department
 import com.bookxpert.profilemanagement.domain.Employee
 import com.bookxpert.profilemanagement.domain.EmploymentType
 import com.bookxpert.profilemanagement.domain.SortOrder
 import com.bookxpert.profilemanagement.presentation.EmployeeViewModel
+import com.bookxpert.profilemanagement.util.formatDate
+import com.bookxpert.profilemanagement.util.rememberLocalImageBitmap
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -26,15 +40,16 @@ fun EmployeeListScreen(
     viewModel: EmployeeViewModel,
     onAddClick: () -> Unit,
     onSelectEmployee: (Employee) -> Unit,
-    onEditEmployee: (Employee) -> Unit
+    onEditEmployee: (Employee) -> Unit,
+    onSettingsClick: () -> Unit
 ) {
     val employees by viewModel.filteredEmployees.collectAsState()
+    val hasMore by viewModel.hasMoreEmployees.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedDepts by viewModel.selectedDepartments.collectAsState()
     val selectedTypes by viewModel.selectedEmploymentTypes.collectAsState()
-    val activeFilter by viewModel.activeFilter.collectAsState()
-    val sortOrder by viewModel.sortOrder.collectAsState()
-    val undoAvailable by viewModel.undoAvailable.collectAsState()
+    val selectedStatuses by viewModel.selectedStatuses.collectAsState()
+//    val sortOrder by viewModel.sortOrder.collectAsState()
 
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -42,14 +57,30 @@ fun EmployeeListScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
-    val activeFilterCount = selectedDepts.size + selectedTypes.size + (if (activeFilter != null) 1 else 0)
+    // Infinite scroll pagination trigger
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .collect { lastIndex ->
+                if (lastIndex != null && lastIndex >= employees.size - 3 && hasMore) {
+                    viewModel.loadMore()
+                }
+            }
+    }
+
+    val activeFilterCount = selectedDepts.size + selectedTypes.size + selectedStatuses.size
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Employees") },
+                title = { Text("Employees (${employees.size}${if (hasMore) "+" else ""})") },
                 actions = {
+                    // Settings Gear Icon Button
+                    IconButton(onClick = onSettingsClick) {
+                        Text("⚙", style = MaterialTheme.typography.titleLarge)
+                    }
+
                     // Sort Menu Button
                     IconButton(onClick = { showSortMenu = true }) {
                         Text("⇅", style = MaterialTheme.typography.titleLarge)
@@ -78,7 +109,7 @@ fun EmployeeListScreen(
                                 }
                             }
                         ) {
-                            Text("⚙", style = MaterialTheme.typography.titleLarge)
+                            Text("🎚️", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -118,21 +149,46 @@ fun EmployeeListScreen(
                         Text("No employees found", style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text("Try adjusting your search or filter settings.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = { viewModel.clearFilters() }) {
+                            Text("Clear Filters")
+                        }
                     }
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(employees, key = { it.id }) { employee ->
-                        EmployeeItemCard(
-                            employee = employee,
-                            onClick = { onSelectEmployee(employee) },
-                            onEdit = { onEditEmployee(employee) },
-                            onDelete = { employeeToDelete = employee }
-                        )
+                        AnimatedVisibility(
+                            visible = true,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            EmployeeItemCard(
+                                employee = employee,
+                                searchQuery = searchQuery,
+                                onClick = { onSelectEmployee(employee) },
+                                onEdit = { onEditEmployee(employee) },
+                                onDelete = { employeeToDelete = employee }
+                            )
+                        }
+                    }
+
+                    if (hasMore) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -190,23 +246,18 @@ fun EmployeeListScreen(
                         }
                     }
 
-                    // Active Status Filter
-                    Text("Status", style = MaterialTheme.typography.labelLarge)
+                    // Employee Status Filter (Active / Inactive multi-select)
+                    Text("Employee Status", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = (activeFilter == null),
-                            onClick = { viewModel.setActiveFilter(null) },
-                            label = { Text("All") }
+                            selected = selectedStatuses.contains(true),
+                            onClick = { viewModel.toggleStatusFilter(true) },
+                            label = { Text("Active") }
                         )
                         FilterChip(
-                            selected = (activeFilter == true),
-                            onClick = { viewModel.setActiveFilter(true) },
-                            label = { Text("Active Only") }
-                        )
-                        FilterChip(
-                            selected = (activeFilter == false),
-                            onClick = { viewModel.setActiveFilter(false) },
-                            label = { Text("Inactive Only") }
+                            selected = selectedStatuses.contains(false),
+                            onClick = { viewModel.toggleStatusFilter(false) },
+                            label = { Text("Inactive") }
                         )
                     }
 
@@ -263,67 +314,145 @@ fun EmployeeListScreen(
 @Composable
 private fun EmployeeItemCard(
     employee: Employee,
+    searchQuery: String,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val profileImageBitmap = rememberLocalImageBitmap(employee.profileImagePath)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Initials Avatar
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = employee.name.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { showMenu = true }
                 )
             }
-
-            // Information Block
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Circular Avatar with image or initials fallback
+                Box(
+                    modifier = Modifier
+                        .size(55.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(employee.name, style = MaterialTheme.typography.titleMedium)
-                    Text("$${employee.salary.toInt()}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    if (profileImageBitmap != null) {
+                        Image(
+                            bitmap = profileImageBitmap,
+                            contentDescription = employee.name,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            text = employee.name.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(employee.email, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SuggestionChip(onClick = {}, label = { Text(employee.department, style = MaterialTheme.typography.labelSmall) })
-                    SuggestionChip(onClick = {}, label = { Text(employee.employmentType, style = MaterialTheme.typography.labelSmall) })
+
+                // Information Block matching assignment exactly
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Highlight search match in name
+                        Text(
+                            text = highlightSearchMatch(employee.name, searchQuery),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        // Salary formatted with currency symbol
+                        Text(
+                            text = "$${employee.salary.toInt()}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    // Joining date formatted as DD MMM YYYY
+                    Text(
+                        text = "Joined: ${formatDate(employee.joiningDate)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SuggestionChip(onClick = {}, label = { Text(employee.department, style = MaterialTheme.typography.labelSmall) })
+                        SuggestionChip(onClick = {}, label = { Text(employee.employmentType, style = MaterialTheme.typography.labelSmall) })
+                        // Active / Inactive status indicator
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(if (employee.isActive) Color(0xFF4CAF50) else Color(0xFFF44336))
+                        )
+                    }
                 }
             }
 
-            // Context Menu Button
-            Box {
-                IconButton(onClick = { showMenu = true }) {
-                    Text("⋮", style = MaterialTheme.typography.titleLarge)
-                }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    DropdownMenuItem(text = { Text("View Details") }, onClick = { showMenu = false; onClick() })
-                    DropdownMenuItem(text = { Text("Edit Profile") }, onClick = { showMenu = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { showMenu = false; onDelete() })
-                }
+            // Long-press Context Menu Dropdown
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("View Details") },
+                    onClick = {
+                        showMenu = false
+                        onClick()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Edit") },
+                    onClick = {
+                        showMenu = false
+                        onEdit()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        showMenu = false
+                        onDelete()
+                    }
+                )
             }
         }
+    }
+}
+
+/**
+ * Highlights matching portions of the employee name case-insensitively.
+ */
+private fun highlightSearchMatch(text: String, query: String): AnnotatedString {
+    if (query.isBlank()) return AnnotatedString(text)
+    val lowerText = text.lowercase()
+    val lowerQuery = query.lowercase()
+    val startIndex = lowerText.indexOf(lowerQuery)
+    if (startIndex == -1) return AnnotatedString(text)
+    val endIndex = startIndex + query.length
+
+    return buildAnnotatedString {
+        append(text.substring(0, startIndex))
+        withStyle(SpanStyle(background = Color(0xFFFFEB3B), fontWeight = FontWeight.Bold)) {
+            append(text.substring(startIndex, endIndex))
+        }
+        append(text.substring(endIndex))
     }
 }

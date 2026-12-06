@@ -24,7 +24,7 @@ data class FilterState(
     val query: String = "",
     val departments: Set<Department> = emptySet(),
     val employmentTypes: Set<EmploymentType> = emptySet(),
-    val activeStatus: Boolean? = null,
+    val statuses: Set<Boolean> = emptySet(),
     val sortOrder: SortOrder = SortOrder.NAME_ASC
 )
 
@@ -46,14 +46,19 @@ class EmployeeViewModel(
     private val _selectedEmploymentTypes = MutableStateFlow<Set<EmploymentType>>(emptySet())
     val selectedEmploymentTypes: StateFlow<Set<EmploymentType>> = _selectedEmploymentTypes.asStateFlow()
 
-    private val _activeFilter = MutableStateFlow<Boolean?>(null) // null = All, true = Active, false = Inactive
-    val activeFilter: StateFlow<Boolean?> = _activeFilter.asStateFlow()
+    private val _selectedStatuses = MutableStateFlow<Set<Boolean>>(emptySet())
+    val selectedStatuses: StateFlow<Set<Boolean>> = _selectedStatuses.asStateFlow()
 
     private val _sortOrder = MutableStateFlow(SortOrder.NAME_ASC)
     val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
 
     private val _undoAvailable = MutableStateFlow(false)
     val undoAvailable: StateFlow<Boolean> = _undoAvailable.asStateFlow()
+
+    // Pagination state (Page size = 20)
+    private val _pageSize = 20
+    private val _currentPage = MutableStateFlow(1)
+    val currentPage: StateFlow<Int> = _currentPage.asStateFlow()
 
     private val allEmployeesFlow = repository.getAllEmployees().onEach { list ->
         duplicateDetector.rebuildIndex(list)
@@ -64,13 +69,13 @@ class EmployeeViewModel(
         _searchQuery,
         _selectedDepartments,
         _selectedEmploymentTypes,
-        _activeFilter,
+        _selectedStatuses,
         _sortOrder
-    ) { query, depts, types, activeStatus, sort ->
-        FilterState(query, depts, types, activeStatus, sort)
+    ) { query, depts, types, statuses, sort ->
+        FilterState(query, depts, types, statuses, sort)
     }
 
-    val filteredEmployees: StateFlow<List<Employee>> = combine(
+    private val rawFilteredEmployees: StateFlow<List<Employee>> = combine(
         allEmployeesFlow,
         filterStateFlow
     ) { employees, filter ->
@@ -92,21 +97,21 @@ class EmployeeViewModel(
             }
         }
 
-        // 2. Department multi-select filtering
+        // 2. Department multi-select filtering (OR within category)
         if (filter.departments.isNotEmpty()) {
             val deptNames = filter.departments.map { it.displayName }.toSet()
             result = result.filter { deptNames.contains(it.department) }
         }
 
-        // 3. Employment Type multi-select filtering
+        // 3. Employment Type multi-select filtering (OR within category)
         if (filter.employmentTypes.isNotEmpty()) {
             val typeNames = filter.employmentTypes.map { it.displayName }.toSet()
             result = result.filter { typeNames.contains(it.employmentType) }
         }
 
-        // 4. Active/Inactive status filtering
-        if (filter.activeStatus != null) {
-            result = result.filter { it.isActive == filter.activeStatus }
+        // 4. Status multi-select filtering (Active / Inactive) combined with AND across categories
+        if (filter.statuses.isNotEmpty()) {
+            result = result.filter { filter.statuses.contains(it.isActive) }
         }
 
         // 5. Sorting
@@ -126,7 +131,36 @@ class EmployeeViewModel(
         initialValue = emptyList()
     )
 
-    val top5HighestPaid: StateFlow<List<Employee>> = filteredEmployees.map { list ->
+    // Paginated filtered employees list (Page size = 20)
+    val filteredEmployees: StateFlow<List<Employee>> = combine(
+        rawFilteredEmployees,
+        _currentPage
+    ) { list, page ->
+        list.take(page * _pageSize)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val hasMoreEmployees: StateFlow<Boolean> = combine(
+        rawFilteredEmployees,
+        _currentPage
+    ) { list, page ->
+        page * _pageSize < list.size
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun loadMore() {
+        if (hasMoreEmployees.value) {
+            _currentPage.value += 1
+        }
+    }
+
+    val top5HighestPaid: StateFlow<List<Employee>> = rawFilteredEmployees.map { list ->
         SalaryRanker.getTopHighestPaid(list, 5)
     }.stateIn(
         scope = viewModelScope,
@@ -134,7 +168,7 @@ class EmployeeViewModel(
         initialValue = emptyList()
     )
 
-    val dashboardStats: StateFlow<DashboardStats> = filteredEmployees.map { list ->
+    val dashboardStats: StateFlow<DashboardStats> = rawFilteredEmployees.map { list ->
         val total = list.size
         val active = list.count { it.isActive }
         val inactive = total - active
@@ -154,34 +188,42 @@ class EmployeeViewModel(
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
+        _currentPage.value = 1
     }
 
     fun toggleDepartmentFilter(dept: Department) {
         val current = _selectedDepartments.value.toMutableSet()
         if (current.contains(dept)) current.remove(dept) else current.add(dept)
         _selectedDepartments.value = current
+        _currentPage.value = 1
     }
 
     fun toggleEmploymentTypeFilter(type: EmploymentType) {
         val current = _selectedEmploymentTypes.value.toMutableSet()
         if (current.contains(type)) current.remove(type) else current.add(type)
         _selectedEmploymentTypes.value = current
+        _currentPage.value = 1
     }
 
-    fun setActiveFilter(active: Boolean?) {
-        _activeFilter.value = active
+    fun toggleStatusFilter(status: Boolean) {
+        val current = _selectedStatuses.value.toMutableSet()
+        if (current.contains(status)) current.remove(status) else current.add(status)
+        _selectedStatuses.value = current
+        _currentPage.value = 1
     }
 
     fun setSortOrder(order: SortOrder) {
         _sortOrder.value = order
+        _currentPage.value = 1
     }
 
     fun clearFilters() {
         _searchQuery.value = ""
         _selectedDepartments.value = emptySet()
         _selectedEmploymentTypes.value = emptySet()
-        _activeFilter.value = null
+        _selectedStatuses.value = emptySet()
         _sortOrder.value = SortOrder.NAME_ASC
+        _currentPage.value = 1
     }
 
     fun addEmployee(employee: Employee, onResult: (Boolean, String?) -> Unit) {
@@ -250,7 +292,7 @@ class EmployeeViewModel(
 
     fun exportPdfReport(onExported: (String) -> Unit) {
         viewModelScope.launch {
-            val employees = filteredEmployees.value
+            val employees = rawFilteredEmployees.value
             val stats = dashboardStats.value
             val resultPath = pdfExporter.generateAndExportPdf(employees, stats.departmentCounts)
             onExported(resultPath)

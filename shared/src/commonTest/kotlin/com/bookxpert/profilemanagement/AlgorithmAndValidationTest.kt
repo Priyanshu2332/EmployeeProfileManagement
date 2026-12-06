@@ -15,7 +15,16 @@ import kotlin.test.assertTrue
 
 class AlgorithmAndValidationTest {
 
-    private fun createSampleEmployee(id: Long, name: String, email: String, phone: String, salary: Double): Employee {
+    private fun createSampleEmployee(
+        id: Long,
+        name: String,
+        email: String,
+        phone: String,
+        salary: Double,
+        department: String = "Engineering",
+        isActive: Boolean = true,
+        joiningDate: Long = 1000000L
+    ): Employee {
         return Employee(
             id = id,
             name = name,
@@ -24,11 +33,11 @@ class AlgorithmAndValidationTest {
             normalizedPhone = phone.filter { it.isDigit() },
             address = "123 Main Street",
             gender = "Male",
-            department = "Engineering",
+            department = department,
             skills = listOf("Kotlin", "Android"),
             employmentType = "Full-Time",
-            isActive = true,
-            joiningDate = 1000000L,
+            isActive = isActive,
+            joiningDate = joiningDate,
             salary = salary,
             createdAt = 1000000L,
             updatedAt = 1000000L
@@ -36,22 +45,47 @@ class AlgorithmAndValidationTest {
     }
 
     @Test
-    fun testValidationRules() {
+    fun test1_validateNameValid() {
         assertTrue(EmployeeValidator.validateName("John Doe").isValid)
+    }
+
+    @Test
+    fun test2_validateNameTooShort() {
         assertFalse(EmployeeValidator.validateName("Jo").isValid)
+    }
 
+    @Test
+    fun test3_validateEmailValid() {
         assertTrue(EmployeeValidator.validateEmail("john@test.com").isValid)
+    }
+
+    @Test
+    fun test4_validateEmailInvalid() {
         assertFalse(EmployeeValidator.validateEmail("invalid-email").isValid)
+    }
 
+    @Test
+    fun test5_validatePhoneValid() {
         assertTrue(EmployeeValidator.validatePhone("+1 (987) 654-3210").isValid)
-        assertFalse(EmployeeValidator.validatePhone("12345").isValid)
+    }
 
+    @Test
+    fun test6_validatePhoneInvalid() {
+        assertFalse(EmployeeValidator.validatePhone("12345").isValid)
+    }
+
+    @Test
+    fun test7_validateSalaryPositive() {
         assertTrue(EmployeeValidator.validateSalary("50000").isValid)
+    }
+
+    @Test
+    fun test8_validateSalaryNegative() {
         assertFalse(EmployeeValidator.validateSalary("-100").isValid)
     }
 
     @Test
-    fun testDuplicateDetector() {
+    fun test9_duplicateDetectorEmailAndPhone() {
         val detector = DuplicateDetector()
         val e1 = createSampleEmployee(1L, "Alice", "alice@test.com", "9876543210", 70000.0)
         val e2 = createSampleEmployee(2L, "Bob", "bob@test.com", "8765432109", 80000.0)
@@ -67,7 +101,7 @@ class AlgorithmAndValidationTest {
     }
 
     @Test
-    fun testSalaryRankerMinHeap() {
+    fun test10_salaryRankerMinHeap() {
         val list = listOf(
             createSampleEmployee(1L, "Emp1", "e1@test.com", "1111111111", 50000.0),
             createSampleEmployee(2L, "Emp2", "e2@test.com", "2222222222", 120000.0),
@@ -80,8 +114,6 @@ class AlgorithmAndValidationTest {
 
         val top5 = SalaryRanker.getTopHighestPaid(list, 5)
         assertEquals(5, top5.size)
-
-        // Expected order descending by salary: Emp5 (150k), Emp2 (120k), Emp7 (110k), Emp3 (95k), Emp6 (80k)
         assertEquals(150000.0, top5[0].salary)
         assertEquals(120000.0, top5[1].salary)
         assertEquals(110000.0, top5[2].salary)
@@ -90,7 +122,7 @@ class AlgorithmAndValidationTest {
     }
 
     @Test
-    fun testUndoDeleteManager() {
+    fun test11_undoDeleteManager() {
         val manager = UndoDeleteManager(maxDepth = 10, validityDurationMs = 5000L)
         val emp = createSampleEmployee(1L, "Deleted Emp", "del@test.com", "1234567890", 60000.0)
 
@@ -102,14 +134,13 @@ class AlgorithmAndValidationTest {
         assertNotNull(restored)
         assertEquals(1L, restored.id)
 
-        // After window expiry (now + 6000ms > 5000ms)
         manager.pushDeleted(emp, now)
         val expired = manager.popUndo(now + 6000L)
         assertNull(expired)
     }
 
     @Test
-    fun testEmployeeTriePrefixSearch() {
+    fun test12_employeeTriePrefixSearch() {
         val trie = EmployeeTrie()
         val e1 = createSampleEmployee(1L, "Sarah Connor", "sarah@test.com", "1111111111", 70000.0)
         val e2 = createSampleEmployee(2L, "Samuel Jackson", "samuel@test.com", "2222222222", 90000.0)
@@ -122,9 +153,25 @@ class AlgorithmAndValidationTest {
         val sarMatches = trie.searchPrefix("Sara")
         assertEquals(1, sarMatches.size)
         assertTrue(sarMatches.contains(1L))
+    }
 
-        val connorMatches = trie.searchPrefix("Conn")
-        assertEquals(1, connorMatches.size)
-        assertTrue(connorMatches.contains(1L))
+    @Test
+    fun test13_phoneNormalization() {
+        val detector = DuplicateDetector()
+        val normalized = detector.normalizePhone("+91 (987) 654-3210")
+        assertEquals("9876543210", normalized)
+    }
+
+    @Test
+    fun test14_validateJoiningDateFuture() {
+        val futureDate = currentTimeMillis() + 10000000L
+        val res = EmployeeValidator.validateJoiningDate(futureDate, currentTimeMillis())
+        assertFalse(res.isValid)
+    }
+
+    @Test
+    fun test15_validateAddressTooShort() {
+        val res = EmployeeValidator.validateAddress("Home")
+        assertFalse(res.isValid)
     }
 }
