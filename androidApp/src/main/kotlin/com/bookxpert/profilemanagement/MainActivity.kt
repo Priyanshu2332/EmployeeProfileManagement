@@ -15,6 +15,8 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
 
+        com.bookxpert.profilemanagement.util.AppContextHolder.context = applicationContext
+
         val database = getRoomDatabase(
             getDatabaseBuilder(applicationContext)
         )

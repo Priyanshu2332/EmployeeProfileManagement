@@ -2,38 +2,258 @@ package com.bookxpert.profilemanagement.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.bookxpert.profilemanagement.domain.Employee
-import com.bookxpert.profilemanagement.domain.EmployeeRepository
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
+import com.bookxpert.profilemanagement.currentTimeMillis
+import com.bookxpert.profilemanagement.domain.*
+import com.bookxpert.profilemanagement.domain.algorithm.DuplicateDetector
+import com.bookxpert.profilemanagement.domain.algorithm.EmployeeTrie
+import com.bookxpert.profilemanagement.domain.algorithm.SalaryRanker
+import com.bookxpert.profilemanagement.domain.algorithm.UndoDeleteManager
+import com.bookxpert.profilemanagement.util.EmployeeValidator
+import com.bookxpert.profilemanagement.util.PdfExporter
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+
+data class DashboardStats(
+    val totalEmployees: Int = 0,
+    val activeEmployees: Int = 0,
+    val inactiveEmployees: Int = 0,
+    val departmentCounts: Map<String, Int> = emptyMap()
+)
+
+data class FilterState(
+    val query: String = "",
+    val departments: Set<Department> = emptySet(),
+    val employmentTypes: Set<EmploymentType> = emptySet(),
+    val activeStatus: Boolean? = null,
+    val sortOrder: SortOrder = SortOrder.NAME_ASC
+)
 
 class EmployeeViewModel(
     private val repository: EmployeeRepository
 ) : ViewModel() {
 
-    val employees = repository.getAllEmployees()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    private val duplicateDetector = DuplicateDetector()
+    private val employeeTrie = EmployeeTrie()
+    private val undoDeleteManager = UndoDeleteManager()
+    private val pdfExporter = PdfExporter()
 
-    fun addEmployee(employee: Employee) {
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedDepartments = MutableStateFlow<Set<Department>>(emptySet())
+    val selectedDepartments: StateFlow<Set<Department>> = _selectedDepartments.asStateFlow()
+
+    private val _selectedEmploymentTypes = MutableStateFlow<Set<EmploymentType>>(emptySet())
+    val selectedEmploymentTypes: StateFlow<Set<EmploymentType>> = _selectedEmploymentTypes.asStateFlow()
+
+    private val _activeFilter = MutableStateFlow<Boolean?>(null) // null = All, true = Active, false = Inactive
+    val activeFilter: StateFlow<Boolean?> = _activeFilter.asStateFlow()
+
+    private val _sortOrder = MutableStateFlow(SortOrder.NAME_ASC)
+    val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
+
+    private val _undoAvailable = MutableStateFlow(false)
+    val undoAvailable: StateFlow<Boolean> = _undoAvailable.asStateFlow()
+
+    private val allEmployeesFlow = repository.getAllEmployees().onEach { list ->
+        duplicateDetector.rebuildIndex(list)
+        employeeTrie.rebuild(list)
+    }
+
+    private val filterStateFlow: Flow<FilterState> = combine(
+        _searchQuery,
+        _selectedDepartments,
+        _selectedEmploymentTypes,
+        _activeFilter,
+        _sortOrder
+    ) { query, depts, types, activeStatus, sort ->
+        FilterState(query, depts, types, activeStatus, sort)
+    }
+
+    val filteredEmployees: StateFlow<List<Employee>> = combine(
+        allEmployeesFlow,
+        filterStateFlow
+    ) { employees, filter ->
+
+        var result = employees
+
+        // 1. Search Query filtering (using Trie prefix search if matched, else fallback)
+        if (filter.query.isNotBlank()) {
+            val trieMatches = employeeTrie.searchPrefix(filter.query)
+            result = if (trieMatches.isNotEmpty()) {
+                result.filter { emp -> trieMatches.contains(emp.id) }
+            } else {
+                val q = filter.query.lowercase()
+                result.filter { emp ->
+                    emp.name.lowercase().contains(q) ||
+                            emp.email.lowercase().contains(q) ||
+                            emp.department.lowercase().contains(q)
+                }
+            }
+        }
+
+        // 2. Department multi-select filtering
+        if (filter.departments.isNotEmpty()) {
+            val deptNames = filter.departments.map { it.displayName }.toSet()
+            result = result.filter { deptNames.contains(it.department) }
+        }
+
+        // 3. Employment Type multi-select filtering
+        if (filter.employmentTypes.isNotEmpty()) {
+            val typeNames = filter.employmentTypes.map { it.displayName }.toSet()
+            result = result.filter { typeNames.contains(it.employmentType) }
+        }
+
+        // 4. Active/Inactive status filtering
+        if (filter.activeStatus != null) {
+            result = result.filter { it.isActive == filter.activeStatus }
+        }
+
+        // 5. Sorting
+        result = when (filter.sortOrder) {
+            SortOrder.NAME_ASC -> result.sortedBy { it.name.lowercase() }
+            SortOrder.NAME_DESC -> result.sortedByDescending { it.name.lowercase() }
+            SortOrder.JOINING_DATE_NEWEST -> result.sortedByDescending { it.joiningDate }
+            SortOrder.JOINING_DATE_OLDEST -> result.sortedBy { it.joiningDate }
+            SortOrder.SALARY_HIGHEST -> result.sortedByDescending { it.salary }
+            SortOrder.SALARY_LOWEST -> result.sortedBy { it.salary }
+        }
+
+        result
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val top5HighestPaid: StateFlow<List<Employee>> = filteredEmployees.map { list ->
+        SalaryRanker.getTopHighestPaid(list, 5)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val dashboardStats: StateFlow<DashboardStats> = filteredEmployees.map { list ->
+        val total = list.size
+        val active = list.count { it.isActive }
+        val inactive = total - active
+        val deptCounts = list.groupBy { it.department }
+            .mapValues { it.value.size }
+        DashboardStats(
+            totalEmployees = total,
+            activeEmployees = active,
+            inactiveEmployees = inactive,
+            departmentCounts = deptCounts
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DashboardStats()
+    )
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun toggleDepartmentFilter(dept: Department) {
+        val current = _selectedDepartments.value.toMutableSet()
+        if (current.contains(dept)) current.remove(dept) else current.add(dept)
+        _selectedDepartments.value = current
+    }
+
+    fun toggleEmploymentTypeFilter(type: EmploymentType) {
+        val current = _selectedEmploymentTypes.value.toMutableSet()
+        if (current.contains(type)) current.remove(type) else current.add(type)
+        _selectedEmploymentTypes.value = current
+    }
+
+    fun setActiveFilter(active: Boolean?) {
+        _activeFilter.value = active
+    }
+
+    fun setSortOrder(order: SortOrder) {
+        _sortOrder.value = order
+    }
+
+    fun clearFilters() {
+        _searchQuery.value = ""
+        _selectedDepartments.value = emptySet()
+        _selectedEmploymentTypes.value = emptySet()
+        _activeFilter.value = null
+        _sortOrder.value = SortOrder.NAME_ASC
+    }
+
+    fun addEmployee(employee: Employee, onResult: (Boolean, String?) -> Unit) {
+        if (duplicateDetector.isEmailDuplicate(employee.email)) {
+            onResult(false, "An employee with this email address already exists.")
+            return
+        }
+        if (duplicateDetector.isPhoneDuplicate(employee.phone)) {
+            onResult(false, "An employee with this phone number already exists.")
+            return
+        }
         viewModelScope.launch {
-            repository.addEmployee(employee)
+            val now = currentTimeMillis()
+            val toSave = employee.copy(
+                email = EmployeeValidator.validateEmail(employee.email).let { employee.email.trim().lowercase() },
+                normalizedPhone = duplicateDetector.normalizePhone(employee.phone),
+                createdAt = if (employee.createdAt <= 0) now else employee.createdAt,
+                updatedAt = now
+            )
+            repository.addEmployee(toSave)
+            onResult(true, null)
         }
     }
 
-    fun updateEmployee(employee: Employee) {
+    fun updateEmployee(employee: Employee, onResult: (Boolean, String?) -> Unit) {
+        if (duplicateDetector.isEmailDuplicate(employee.email, excludeEmployeeId = employee.id)) {
+            onResult(false, "An employee with this email address already exists.")
+            return
+        }
+        if (duplicateDetector.isPhoneDuplicate(employee.phone, excludeEmployeeId = employee.id)) {
+            onResult(false, "An employee with this phone number already exists.")
+            return
+        }
         viewModelScope.launch {
-            repository.updateEmployee(employee)
+            val now = currentTimeMillis()
+            val toSave = employee.copy(
+                email = employee.email.trim().lowercase(),
+                normalizedPhone = duplicateDetector.normalizePhone(employee.phone),
+                updatedAt = now
+            )
+            repository.updateEmployee(toSave)
+            onResult(true, null)
         }
     }
 
     fun deleteEmployee(employee: Employee) {
+        val now = currentTimeMillis()
+        undoDeleteManager.pushDeleted(employee, now)
+        _undoAvailable.value = true
+
         viewModelScope.launch {
             repository.deleteEmployee(employee)
+        }
+    }
+
+    fun undoDelete() {
+        val now = currentTimeMillis()
+        val toRestore = undoDeleteManager.popUndo(now)
+        _undoAvailable.value = undoDeleteManager.isUndoAvailable(now)
+        if (toRestore != null) {
+            viewModelScope.launch {
+                repository.addEmployee(toRestore)
+            }
+        }
+    }
+
+    fun exportPdfReport(onExported: (String) -> Unit) {
+        viewModelScope.launch {
+            val employees = filteredEmployees.value
+            val stats = dashboardStats.value
+            val resultPath = pdfExporter.generateAndExportPdf(employees, stats.departmentCounts)
+            onExported(resultPath)
         }
     }
 }
