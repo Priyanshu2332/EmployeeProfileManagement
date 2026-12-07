@@ -62,10 +62,20 @@ fun EmployeeListScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    // Ensure LazyColumn remains locked at top when sorting/search/filters change while user is near the top
-    LaunchedEffect(sortOrder, searchQuery, selectedDepts, selectedTypes, selectedStatuses) {
-        if (listState.firstVisibleItemIndex < 2) {
-            listState.scrollToItem(0)
+    var isAtTopBeforeChange by remember { mutableStateOf(true) }
+
+    // Continuously monitor scroll position to know if user was at top before sorting/search/filtering
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .collect { index ->
+                isAtTopBeforeChange = (index < 2)
+            }
+    }
+
+    // When new employees list is emitted, if user was at top before sorting/filtering, keep at top
+    LaunchedEffect(employees) {
+        if (isAtTopBeforeChange) {
+            listState.scrollToItem(0, 0)
         }
     }
 
@@ -189,19 +199,13 @@ fun EmployeeListScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(employees, key = { it.id }) { employee ->
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = fadeIn(),
-                            exit = fadeOut()
-                        ) {
-                            EmployeeItemCard(
-                                employee = employee,
-                                searchQuery = searchQuery,
-                                onClick = { onSelectEmployee(employee) },
-                                onEdit = { onEditEmployee(employee) },
-                                onDelete = { employeeToDelete = employee }
-                            )
-                        }
+                        EmployeeItemCard(
+                            employee = employee,
+                            searchQuery = searchQuery,
+                            onClick = { onSelectEmployee(employee) },
+                            onEdit = { onEditEmployee(employee) },
+                            onDelete = { employeeToDelete = employee }
+                        )
                     }
 
                     if (hasMore) {
@@ -398,8 +402,12 @@ private fun EmployeeItemCard(
                         // 2. Full employee name (with search highlight)
                         Text(
                             text = highlightSearchMatch(employee.name, searchQuery),
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         // 5. Salary formatted with ₹ and Indian grouping
                         Text(
                             text = formatSalary(employee.salary),
@@ -415,7 +423,9 @@ private fun EmployeeItemCard(
                     Text(
                         text = highlightSearchMatch(employee.email, searchQuery),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray
+                        color = Color.Gray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Row(
