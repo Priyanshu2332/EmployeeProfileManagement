@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.domain.Employee
 import com.bookxpert.profilemanagement.presentation.EmployeeViewModel
@@ -24,6 +26,7 @@ fun EmployeeDashboardScreen(
     onEmployeesClick: () -> Unit
 ) {
     val stats by viewModel.dashboardStats.collectAsState()
+    val topNCount by viewModel.topNCount.collectAsState()
     val top5List by viewModel.top5HighestPaid.collectAsState()
     val employees by viewModel.filteredEmployees.collectAsState()
 
@@ -154,8 +157,40 @@ fun EmployeeDashboardScreen(
                 }
             }
 
-            // Top 5 Highest Paid Employees Card
-            Text("Top 5 Highest-Paid Employees (Min-Heap)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            // Top N Highest Paid Employees Card with Stepper
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Top $topNCount Highest-Paid (Min-Heap)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = { viewModel.decrementTopN() },
+                        enabled = topNCount > 1
+                    ) {
+                        Text("−", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Text(
+                        text = "$topNCount",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = { viewModel.incrementTopN() },
+                        enabled = topNCount < 10
+                    ) {
+                        Text("+", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -197,18 +232,40 @@ fun EmployeeDashboardScreen(
 }
 
 @Composable
-private fun StatCard(title: String, count: String, bgColor: Color, contentColor: Color, modifier: Modifier = Modifier) {
+private fun StatCard(
+    title: String,
+    count: String,
+    bgColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = bgColor),
-        modifier = modifier
+        modifier = modifier.height(110.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Text(count, style = MaterialTheme.typography.headlineMedium, color = contentColor, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(
+                text = count,
+                style = MaterialTheme.typography.headlineMedium,
+                color = contentColor,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
             Spacer(modifier = Modifier.height(4.dp))
-            Text(title, style = MaterialTheme.typography.labelLarge, color = contentColor)
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

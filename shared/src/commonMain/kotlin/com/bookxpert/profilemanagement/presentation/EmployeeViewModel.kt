@@ -160,13 +160,31 @@ class EmployeeViewModel(
         }
     }
 
-    val top5HighestPaid: StateFlow<List<Employee>> = rawFilteredEmployees.map { list ->
-        SalaryRanker.getTopHighestPaid(list, 5)
+    private val _topNCount = MutableStateFlow(5)
+    val topNCount: StateFlow<Int> = _topNCount.asStateFlow()
+
+    val top5HighestPaid: StateFlow<List<Employee>> = combine(
+        rawFilteredEmployees,
+        _topNCount
+    ) { list, n ->
+        SalaryRanker.getTopHighestPaid(list, n)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    fun incrementTopN() {
+        if (_topNCount.value < 10) {
+            _topNCount.value += 1
+        }
+    }
+
+    fun decrementTopN() {
+        if (_topNCount.value > 1) {
+            _topNCount.value -= 1
+        }
+    }
 
     val dashboardStats: StateFlow<DashboardStats> = rawFilteredEmployees.map { list ->
         val total = list.size

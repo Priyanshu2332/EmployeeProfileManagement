@@ -49,7 +49,7 @@ fun EmployeeListScreen(
     val selectedDepts by viewModel.selectedDepartments.collectAsState()
     val selectedTypes by viewModel.selectedEmploymentTypes.collectAsState()
     val selectedStatuses by viewModel.selectedStatuses.collectAsState()
-    val sortOrder by viewModel.sortOrder.collectAsState()
+//    val sortOrder by viewModel.sortOrder.collectAsState()
 
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -478,18 +478,15 @@ private fun EmployeeItemCard(
                             color = Color.Gray
                         )
                         // 7. Active / Inactive status label badge
-                        Surface(
-                            color = if (employee.isActive) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
-                            shape = MaterialTheme.shapes.small
-                        ) {
-                            Text(
-                                text = if (employee.isActive) "Active" else "Inactive",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (employee.isActive) Color(0xFF2E7D32) else Color(0xFFC62828),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .background(
+                                    color = if (employee.isActive) Color(0xFF2E7D32)
+                                    else Color(0xFFC62828),
+                                    shape = CircleShape
+                                )
+                        )
                     }
                 }
             }

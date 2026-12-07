@@ -174,4 +174,51 @@ class AlgorithmAndValidationTest {
         val res = EmployeeValidator.validateAddress("Home")
         assertFalse(res.isValid)
     }
+
+    @Test
+    fun test16_duplicateDetectorNameWithSelfExclusion() {
+        val detector = DuplicateDetector()
+        val e1 = createSampleEmployee(1L, "John Doe", "john@test.com", "9876543210", 70000.0)
+        detector.rebuildIndex(listOf(e1))
+
+        assertTrue(detector.isNameDuplicate("John Doe"))
+        assertFalse(detector.isNameDuplicate("John Doe", excludeEmployeeId = 1L))
+        assertFalse(detector.isNameDuplicate("Jane Smith"))
+    }
+
+    @Test
+    fun test17_salaryRankerFewerThan5() {
+        val list = listOf(
+            createSampleEmployee(1L, "Emp1", "e1@test.com", "1111111111", 50000.0),
+            createSampleEmployee(2L, "Emp2", "e2@test.com", "2222222222", 120000.0)
+        )
+        val top5 = SalaryRanker.getTopHighestPaid(list, 5)
+        assertEquals(2, top5.size)
+        assertEquals(120000.0, top5[0].salary)
+        assertEquals(50000.0, top5[1].salary)
+    }
+
+    @Test
+    fun test18_undoDeleteManagerCapacityLimit() {
+        val manager = UndoDeleteManager(maxDepth = 2, validityDurationMs = 5000L)
+        val e1 = createSampleEmployee(1L, "E1", "e1@test.com", "1111111111", 50000.0)
+        val e2 = createSampleEmployee(2L, "E2", "e2@test.com", "2222222222", 60000.0)
+        val e3 = createSampleEmployee(3L, "E3", "e3@test.com", "3333333333", 70000.0)
+
+        val now = 10000L
+        manager.pushDeleted(e1, now)
+        manager.pushDeleted(e2, now)
+        manager.pushDeleted(e3, now) // E1 should be evicted due to capacity 2
+
+        val pop1 = manager.popUndo(now)
+        assertNotNull(pop1)
+        assertEquals(3L, pop1.id)
+
+        val pop2 = manager.popUndo(now)
+        assertNotNull(pop2)
+        assertEquals(2L, pop2.id)
+
+        val pop3 = manager.popUndo(now)
+        assertNull(pop3) // E1 was evicted
+    }
 }

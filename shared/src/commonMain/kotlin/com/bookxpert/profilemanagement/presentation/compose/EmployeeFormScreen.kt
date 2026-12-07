@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -173,7 +174,7 @@ fun EmployeeFormScreen(
                 }
             }
 
-            // Profile Photo Avatar (80dp Circular with Camera Icon overlay, loading actual image)
+            // Profile Photo Avatar (80dp Circular with Icons.Default.CameraAlt overlay badge)
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -182,36 +183,53 @@ fun EmployeeFormScreen(
                     Box(
                         modifier = Modifier
                             .size(80.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                            .clickable { showPhotoOptions = true },
-                        contentAlignment = Alignment.Center
+                            .clickable { showPhotoOptions = true }
                     ) {
-                        if (profileImageBitmap != null) {
-                            Image(
-                                bitmap = profileImageBitmap,
-                                contentDescription = "Profile Photo",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Text(
-                                text = name.take(1).uppercase().ifEmpty { "?" },
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                        // 1. Circular Avatar (clipped to CircleShape)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (profileImageBitmap != null) {
+                                Image(
+                                    bitmap = profileImageBitmap,
+                                    contentDescription = "Profile Photo",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Text(
+                                    text = name.take(1).uppercase().ifEmpty { "?" },
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
-                        // Camera overlay badge
+
+                        // 2. Camera icon overlay badge (placed outside avatar clip, aligned to BottomEnd)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(24.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.colorScheme.primary)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("📷", style = MaterialTheme.typography.labelSmall)
+                            Icon(
+                                imageVector = Icons.Default.CameraAlt,
+                                contentDescription = "Change profile photo",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -396,18 +414,29 @@ fun EmployeeFormScreen(
                 Switch(checked = isActive, onCheckedChange = { isActive = it })
             }
 
-            // Joining Date (DatePickerDialog, DD MMM YYYY, no future dates)
+            // Joining Date (DatePickerDialog, DD MMM YYYY, no future dates - wrapped in transparent click overlay Box)
             Text("Joining Date *", style = MaterialTheme.typography.labelLarge)
-            OutlinedTextField(
-                value = formatDate(joiningDateMs),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Joining Date (DD MMM YYYY)") },
-                trailingIcon = { Text("📅") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showDatePicker = true }
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = formatDate(joiningDateMs),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Joining Date (DD MMM YYYY)") },
+                    trailingIcon = {
+                        IconButton(onClick = { showDatePicker = true }) {
+                            Text("📅")
+                        }
+                    },
+                    isError = !dateVal.isValid,
+                    supportingText = { if (!dateVal.isValid) Text(dateVal.errorMessage ?: "") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clickable { showDatePicker = true }
+                )
+            }
 
             // Salary (numeric with currency prefix, empty by default)
             OutlinedTextField(
@@ -428,7 +457,7 @@ fun EmployeeFormScreen(
             // Resume Attachment Component (PDF/DOC/DOCX, Max 5MB)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Resume / Curriculum Vitae (PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
+                    Text("Resume(PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     if (resumePath != null && resumeName.isNotEmpty()) {
                         Row(
@@ -558,10 +587,11 @@ fun EmployeeFormScreen(
         // Material 3 Date Picker Dialog
         if (showDatePicker) {
             val datePickerState = rememberDatePickerState(
-                initialSelectedDateMillis = joiningDateMs,
+                initialSelectedDateMillis = if (joiningDateMs > 0) joiningDateMs else currentTimeMillis(),
                 selectableDates = object : SelectableDates {
                     override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                        return utcTimeMillis <= currentTimeMillis()
+                        val todayUtcMidnight = (currentTimeMillis() / 86400000L) * 86400000L
+                        return utcTimeMillis <= todayUtcMidnight
                     }
                 }
             )

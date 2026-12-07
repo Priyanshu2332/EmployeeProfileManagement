@@ -67,9 +67,10 @@ object EmployeeValidator {
     }
 
     fun validateJoiningDate(dateMs: Long, currentTimeMs: Long): ValidationResult {
+        val todayUtcMidnight = (currentTimeMs / 86400000L) * 86400000L
         return when {
             dateMs <= 0 -> ValidationResult(false, "Joining date is required")
-            dateMs > currentTimeMs -> ValidationResult(false, "Joining date cannot be in the future")
+            dateMs > todayUtcMidnight -> ValidationResult(false, "Joining date cannot be in the future")
             else -> ValidationResult(true)
         }
     }

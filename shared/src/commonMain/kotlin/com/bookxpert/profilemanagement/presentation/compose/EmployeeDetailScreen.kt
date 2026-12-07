@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bookxpert.profilemanagement.domain.Employee
 import com.bookxpert.profilemanagement.util.formatSalary
@@ -63,9 +64,13 @@ fun EmployeeDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header Avatar & Name
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
@@ -79,7 +84,9 @@ fun EmployeeDetailScreen(
                             Image(
                                 bitmap = profileImageBitmap,
                                 contentDescription = "Profile Photo",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape),
                                 contentScale = ContentScale.Crop
                             )
                         } else {
@@ -90,26 +97,61 @@ fun EmployeeDetailScreen(
                             )
                         }
                     }
+
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text(employee.name, style = MaterialTheme.typography.titleLarge)
+
+                    Text(
+                        text = employee.name,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center
+                    )
+
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(employee.email, style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SuggestionChip(onClick = {}, label = { Text(employee.department) })
-                        SuggestionChip(onClick = {}, label = { Text(employee.employmentType) })
-                        AssistChip(
+
+                    Text(
+                        text = employee.email,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Department and employment type
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SuggestionChip(
                             onClick = {},
-                            label = { Text(if (employee.isActive) "Active" else "Inactive") },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = if (employee.isActive) Color(0xFFE8F5E9) else Color(0xFFFFEBEE),
-                                labelColor = if (employee.isActive) Color(0xFF2E7D32) else Color(0xFFC62828)
-                            )
+                            label = { Text(employee.department) }
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        SuggestionChip(
+                            onClick = {},
+                            label = { Text(employee.employmentType) }
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Active / Inactive indicator only
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(
+                                color = if (employee.isActive) Color(0xFF2E7D32)
+                                else Color(0xFFC62828),
+                                shape = CircleShape
+                            )
+                    )
                 }
             }
-
             // Contact & Personal Details
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
