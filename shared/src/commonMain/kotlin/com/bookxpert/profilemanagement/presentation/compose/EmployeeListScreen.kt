@@ -1,8 +1,5 @@
 package com.bookxpert.profilemanagement.presentation.compose
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -198,7 +195,11 @@ fun EmployeeListScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(employees, key = { it.id }) { employee ->
+                    items(
+                        items = employees,
+                        key = { it.id },
+                        contentType = { "employee_card" }
+                    ) { employee ->
                         EmployeeItemCard(
                             employee = employee,
                             searchQuery = searchQuery,
@@ -352,6 +353,13 @@ private fun EmployeeItemCard(
     var showMenu by remember { mutableStateOf(false) }
     val profileImageBitmap = rememberLocalImageBitmap(employee.profileImagePath)
 
+    // Remember expensive formatting and annotation calculations
+    val formattedSalary = remember(employee.salary) { formatSalary(employee.salary) }
+    val formattedDate = remember(employee.joiningDate) { formatDate(employee.joiningDate) }
+    val highlightedName = remember(employee.name, searchQuery) { highlightSearchMatch(employee.name, searchQuery) }
+    val highlightedEmail = remember(employee.email, searchQuery) { highlightSearchMatch(employee.email, searchQuery) }
+    val highlightedDept = remember(employee.department, searchQuery) { highlightSearchMatch(employee.department, searchQuery) }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -401,7 +409,7 @@ private fun EmployeeItemCard(
                     ) {
                         // 2. Full employee name (with search highlight)
                         Text(
-                            text = highlightSearchMatch(employee.name, searchQuery),
+                            text = highlightedName,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -410,7 +418,7 @@ private fun EmployeeItemCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         // 5. Salary formatted with ₹ and Indian grouping
                         Text(
-                            text = formatSalary(employee.salary),
+                            text = formattedSalary,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -421,7 +429,7 @@ private fun EmployeeItemCard(
 
                     // Email with search highlight
                     Text(
-                        text = highlightSearchMatch(employee.email, searchQuery),
+                        text = highlightedEmail,
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.Gray,
                         maxLines = 1,
@@ -438,7 +446,7 @@ private fun EmployeeItemCard(
                             shape = MaterialTheme.shapes.small
                         ) {
                             Text(
-                                text = highlightSearchMatch(employee.department, searchQuery),
+                                text = highlightedDept,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -465,7 +473,7 @@ private fun EmployeeItemCard(
                     ) {
                         // 6. Joining date formatted as DD MMM YYYY
                         Text(
-                            text = "Joined: ${formatDate(employee.joiningDate)}",
+                            text = "Joined: $formattedDate",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.Gray
                         )
