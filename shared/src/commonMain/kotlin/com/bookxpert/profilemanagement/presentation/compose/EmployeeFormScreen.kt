@@ -256,7 +256,7 @@ fun EmployeeFormScreen(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Email Address *") },
+                label = { Text("Email *") },
                 isError = emailTouched && !emailVal.isValid,
                 supportingText = { if (emailTouched && !emailVal.isValid) Text(emailVal.errorMessage ?: "") },
                 singleLine = true,
@@ -270,7 +270,7 @@ fun EmployeeFormScreen(
             OutlinedTextField(
                 value = phone,
                 onValueChange = { if (it.length <= 10 && it.all { char -> char.isDigit() }) phone = it },
-                label = { Text("Phone Number (10 digits) *") },
+                label = { Text("Phone Number *") },
                 isError = phoneTouched && !phoneVal.isValid,
                 supportingText = { if (phoneTouched && !phoneVal.isValid) Text(phoneVal.errorMessage ?: "") },
                 singleLine = true,
