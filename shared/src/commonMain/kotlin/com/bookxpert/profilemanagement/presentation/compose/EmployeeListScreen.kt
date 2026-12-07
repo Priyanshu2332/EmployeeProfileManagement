@@ -52,6 +52,8 @@ fun EmployeeListScreen(
     val selectedDepts by viewModel.selectedDepartments.collectAsState()
     val selectedTypes by viewModel.selectedEmploymentTypes.collectAsState()
     val selectedStatuses by viewModel.selectedStatuses.collectAsState()
+    val sortOrder by viewModel.sortOrder.collectAsState()
+
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var employeeToDelete by remember { mutableStateOf<Employee?>(null) }
@@ -59,6 +61,13 @@ fun EmployeeListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+
+    // Ensure LazyColumn remains locked at top when sorting/search/filters change while user is near the top
+    LaunchedEffect(sortOrder, searchQuery, selectedDepts, selectedTypes, selectedStatuses) {
+        if (listState.firstVisibleItemIndex < 2) {
+            listState.scrollToItem(0)
+        }
+    }
 
     // Infinite scroll pagination trigger
     LaunchedEffect(listState) {

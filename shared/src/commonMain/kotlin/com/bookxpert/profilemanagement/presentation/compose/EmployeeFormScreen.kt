@@ -30,7 +30,7 @@ import com.bookxpert.profilemanagement.util.formatDate
 import com.bookxpert.profilemanagement.util.rememberLocalImageBitmap
 import com.bookxpert.profilemanagement.util.rememberMediaPicker
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EmployeeFormScreen(
     employee: Employee? = null,
@@ -43,7 +43,24 @@ fun EmployeeFormScreen(
     var address by remember { mutableStateOf(employee?.address ?: "") }
     var gender by remember { mutableStateOf(employee?.gender ?: Gender.MALE.displayName) }
     var department by remember { mutableStateOf(employee?.department ?: Department.ENGINEERING.displayName) }
-    var selectedSkills by remember { mutableStateOf(employee?.skills?.toSet() ?: setOf(Skill.KOTLIN.displayName)) }
+
+    val selectedDeptEnum = Department.fromDisplayName(department)
+    val availableSkills = selectedDeptEnum.getSkills()
+
+    var selectedSkills by remember {
+        mutableStateOf(
+            employee?.skills?.toSet() ?: setOf(availableSkills.firstOrNull() ?: "Kotlin")
+        )
+    }
+
+    // Filter selectedSkills whenever department changes so skills from previous department are removed
+    LaunchedEffect(selectedDeptEnum) {
+        val validForNewDept = selectedSkills.filter { availableSkills.contains(it) }.toSet()
+        if (validForNewDept != selectedSkills) {
+            selectedSkills = validForNewDept
+        }
+    }
+
     var employmentType by remember { mutableStateOf(employee?.employmentType ?: EmploymentType.FULL_TIME.displayName) }
     var isActive by remember { mutableStateOf(employee?.isActive ?: true) }
     var salary by remember { mutableStateOf(employee?.salary?.let { if (it == 0.0) "" else it.toString() } ?: "") }
@@ -313,8 +330,8 @@ fun EmployeeFormScreen(
                 }
             }
 
-            // Skills (Scrollable Multi-select Chips)
-            Text("Skills (Select at least one) *", style = MaterialTheme.typography.labelLarge)
+            // Department-Dependent Skills (Scrollable Multi-select Chips)
+            Text("Skills for $department (Select at least one) *", style = MaterialTheme.typography.labelLarge)
             if (!skillsVal.isValid) {
                 Text(skillsVal.errorMessage ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -322,16 +339,16 @@ fun EmployeeFormScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(Skill.entries) { skill ->
-                    val isSelected = selectedSkills.contains(skill.displayName)
+                items(availableSkills) { skillName ->
+                    val isSelected = selectedSkills.contains(skillName)
                     FilterChip(
                         selected = isSelected,
                         onClick = {
                             val updated = selectedSkills.toMutableSet()
-                            if (isSelected) updated.remove(skill.displayName) else updated.add(skill.displayName)
+                            if (isSelected) updated.remove(skillName) else updated.add(skillName)
                             selectedSkills = updated
                         },
-                        label = { Text(skill.displayName) }
+                        label = { Text(skillName) }
                     )
                 }
             }
@@ -411,7 +428,7 @@ fun EmployeeFormScreen(
             // Resume Attachment Component (PDF/DOC/DOCX, Max 5MB)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Resume(PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
+                    Text("Resume / Curriculum Vitae (PDF, DOC, DOCX · Max 5MB)", style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(4.dp))
                     if (resumePath != null && resumeName.isNotEmpty()) {
                         Row(
@@ -502,7 +519,7 @@ fun EmployeeFormScreen(
             }
         }
 
-        // Profile Photo Modal Bottom Sheet (Take Photo vs Choose from Gallery)
+        // Photo Options Dialog (Take Photo vs Choose from Gallery)
         if (showPhotoOptions) {
             ModalBottomSheet(
                 onDismissRequest = { showPhotoOptions = false },

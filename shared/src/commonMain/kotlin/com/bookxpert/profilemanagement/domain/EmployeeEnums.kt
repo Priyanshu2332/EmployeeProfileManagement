@@ -20,6 +20,35 @@ enum class Department(val displayName: String) {
     DESIGN("Design"),
     OPS("Ops");
 
+    fun getSkills(): List<String> {
+        return when (this) {
+            ENGINEERING -> listOf(
+                "Kotlin", "Android", "iOS", "Java",
+                "Jetpack Compose", "KMP", "Backend Development", "SQL"
+            )
+            HR -> listOf(
+                "Recruitment", "Talent Acquisition", "Employee Relations",
+                "Payroll", "HR Operations", "Performance Management", "Training and Development"
+            )
+            SALES -> listOf(
+                "Lead Generation", "Negotiation", "CRM",
+                "Client Relationship Management", "Sales Strategy", "Communication"
+            )
+            FINANCE -> listOf(
+                "Accounting", "Financial Analysis", "Budgeting",
+                "Taxation", "Auditing", "Excel"
+            )
+            DESIGN -> listOf(
+                "UI Design", "UX Design", "Figma",
+                "Prototyping", "Wireframing", "Visual Design"
+            )
+            OPS -> listOf(
+                "Operations Management", "Process Improvement", "Project Coordination",
+                "Inventory Management", "Reporting", "Problem Solving"
+            )
+        }
+    }
+
     companion object {
         fun fromDisplayName(name: String): Department {
             return entries.find { it.displayName.equals(name, ignoreCase = true) } ?: ENGINEERING
