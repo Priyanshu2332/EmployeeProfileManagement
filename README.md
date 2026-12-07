@@ -201,6 +201,3 @@ More screenshots covering employee details, filtering, settings, and other featu
 ## 11. Deliverables & Links
 
 - **GitHub Repository:** [https://github.com/Priyanshu2332/EmployeeProfileManagement](https://github.com/Priyanshu2332/EmployeeProfileManagement)
-- **Android Debug APK:** *[Pending Link / Release Attachment]*
-- **Android Demo Video:** *[Pending Link / Recording]*
-- **iOS Demo Video:** *[Pending Link - Requires macOS Environment]*
